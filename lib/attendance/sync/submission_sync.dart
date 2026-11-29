@@ -47,8 +47,8 @@ class SubmissionSync {
   }
 
   Future<SyncResult> _send(PendingSubmission row, String workerId) async {
-    final photo = File(row.photoLocalPath);
-    if (!photo.existsSync()) {
+    final photos = [for (final p in row.allPhotoLocalPaths) File(p)];
+    if (photos.any((p) => !p.existsSync())) {
       // Inventing a path would record attendance with no evidence.
       await db.markFailed(row.eventId, 'PHOTO_MISSING');
       return SyncResult.done;
@@ -64,7 +64,7 @@ class SubmissionSync {
       final record = await remote.submit(request, workerId: workerId);
       await db.deletePending(row.eventId);
       await _adopt(workerId, record);
-      _discard(photo); // only now is the photo safe to delete
+      _discardAll(photos); // only now are the photos safe to delete
       return SyncResult.done;
     } catch (error) {
       final failure = AttendanceFailure.of(error);
@@ -81,7 +81,7 @@ class SubmissionSync {
           } catch (_) {
             await db.deletePending(row.eventId);
           }
-          _discard(photo);
+          _discardAll(photos);
           return SyncResult.done;
         case QueueOutcome.failPermanently:
           // Kept, flagged and surfaced: never let a worker believe the day was recorded.
@@ -98,9 +98,11 @@ class SubmissionSync {
     if (!owned) await db.upsertRecord(workerId, record, pending: false);
   }
 
-  void _discard(File photo) {
-    try {
-      photo.deleteSync();
-    } catch (_) {}
+  void _discardAll(List<File> photos) {
+    for (final photo in photos) {
+      try {
+        photo.deleteSync();
+      } catch (_) {}
+    }
   }
 }

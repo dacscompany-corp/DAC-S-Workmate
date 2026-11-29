@@ -15,9 +15,15 @@ class AttendanceDb {
   static Future<AttendanceDb> open(DatabaseFactory factory, String path, {bool singleInstance = true}) async {
     final db = await factory.openDatabase(
       path,
-      options: OpenDatabaseOptions(version: 1, onCreate: _create, singleInstance: singleInstance),
+      options: OpenDatabaseOptions(version: 2, onCreate: _create, onUpgrade: _upgrade, singleInstance: singleInstance),
     );
     return AttendanceDb._(db);
+  }
+
+  /// v2 (0119): a Time Out's extra work photos. A row queued by 1029 keeps
+  /// null there and sends exactly as before.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    if (from < 2) await db.execute('alter table pending_submission add column extra_photo_local_paths text');
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -32,6 +38,7 @@ class AttendanceDb {
         captured_at integer not null,
         trusted_at integer,
         photo_local_path text not null,
+        extra_photo_local_paths text,
         description text,
         latitude real,
         longitude real,

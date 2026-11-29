@@ -12,6 +12,7 @@ import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
 import '../../ui/wm_chips.dart';
 import '../../ui/wm_sheet.dart';
+import '../domain/catalog_match.dart';
 import '../domain/quantity.dart';
 import '../domain/request_draft.dart';
 import '../domain/request_failure.dart';
@@ -99,11 +100,29 @@ class _ComposeScreenState extends State<ComposeScreen> {
     return true;
   }
 
-  /// The quick-add row: + opens Add item with the typed name in its search
-  /// and the quantity filled in; a saved item clears the two boxes.
+  /// The quick-add row (redesign spec §13). A name that fits one list item,
+  /// with a usable quantity, is added at once, as in the mockup. Otherwise +
+  /// opens Add item filled in: that item picked (only the quantity left), the
+  /// list search when several items match, or Describe it when nothing on the
+  /// list does — the server needs a unit, which only the list or the worker
+  /// can give. An added or saved item clears the two boxes.
   Future<void> _quickAdd() async {
-    final line = DraftLine(id: newEventId(), quantity: _quickQty.text.trim());
-    if (await _editLine(line, isNew: true, search: _quickName.text.trim()) && mounted) {
+    final name = _quickName.text.trim();
+    final qty = _quickQty.text.trim();
+    final catalog = _c.refs?.catalog ?? const <CatalogItem>[];
+    final fit = quickAddFit(catalog, name);
+    final bool added;
+    if (fit != null && parseQuantity(qty) != null) {
+      await _c.putLine(DraftLine.fromCatalog(newEventId(), fit).copyWith(quantity: qty));
+      added = true;
+    } else if (fit != null) {
+      added = await _editLine(DraftLine.fromCatalog(newEventId(), fit).copyWith(quantity: qty), isNew: true, search: name);
+    } else {
+      final kind = name.isEmpty ? ItemKind.material : listKindFor(catalog, name);
+      final line = DraftLine(id: newEventId(), kind: kind ?? ItemKind.material, quantity: qty, description: kind == null ? name : '');
+      added = await _editLine(line, isNew: true, search: name);
+    }
+    if (added && mounted) {
       _quickName.clear();
       _quickQty.clear();
     }
@@ -428,8 +447,9 @@ class _DestCard extends StatelessWidget {
       );
 }
 
-/// Item name · Qty · + (spec §12). + opens Add item filled in; nothing is
-/// added to the request until Add item is saved.
+/// Item name · Qty · + (spec §12, §13). + adds a name that fits one list item
+/// at once; anything else opens Add item filled in, and is added only when
+/// Add item is saved.
 class _QuickAdd extends StatelessWidget {
   const _QuickAdd({required this.name, required this.qty, required this.onAdd});
 

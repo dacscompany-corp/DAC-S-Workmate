@@ -163,15 +163,119 @@ void main() {
       expect(find.byKey(const Key('draft-delete')), findsOneWidget);
     });
 
-    testWidgets('+ opens Add item with the typed name in its search and the quantity filled in', (tester) async {
-      await show(tester, api.newDraft(), []);
-      await tester.enterText(find.byKey(const Key('quick-name')), 'pipe');
-      await tester.enterText(find.byKey(const Key('quick-qty')), '12');
+    Future<void> quickAdd(WidgetTester tester, String name, String qty) async {
+      await tester.enterText(find.byKey(const Key('quick-name')), name);
+      await tester.enterText(find.byKey(const Key('quick-qty')), qty);
       await tester.tap(find.byKey(const Key('add-item')));
       await tester.pumpAndSettle();
+    }
+
+    String fieldText(WidgetTester tester, String key) => tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
+
+    bool hasFocus(WidgetTester tester, String key) =>
+        tester.widget<EditableText>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(EditableText))).focusNode.hasFocus;
+
+    testWidgets('+ with a name that fits one list item adds it at once, like the mockup, and clears the boxes', (tester) async {
+      await show(tester, api.newDraft(), []);
+      await quickAdd(tester, 'pipe', '12');
+      expect(find.byType(ItemEditorScreen), findsNothing, reason: 'no Add item page');
+      expect(find.text('ITEMS (1)'), findsOneWidget);
+      expect(find.text('PVC pipe'), findsOneWidget);
+      expect(find.text('12 pc'), findsOneWidget, reason: 'the unit comes from the list');
+      final line = api.savedDrafts.values.single.lines.single;
+      expect(line.catalogItemId, 'c1');
+      expect(line.quantity, '12');
+      expect(line.unit, 'pc');
+      expect(fieldText(tester, 'quick-name'), '');
+      expect(fieldText(tester, 'quick-qty'), '');
+      await tester.tap(find.byKey(const Key('line-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit item'), findsOneWidget, reason: 'the card opens the item as before');
+    });
+
+    testWidgets('+ with a fitting name but no usable quantity opens Add item with the item already picked', (tester) async {
+      await show(tester, api.newDraft(), []);
+      await quickAdd(tester, 'PVC pipe', '');
       expect(find.text('Add item'), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('item-search'))).controller!.text, 'pipe');
-      expect(tester.widget<TextField>(find.byKey(const Key('item-quantity'))).controller!.text, '12');
+      expect(find.byKey(const Key('item-change')), findsOneWidget, reason: 'picked: only the quantity is left');
+      expect(find.text('PVC pipe'), findsOneWidget);
+      expect(fieldText(tester, 'item-quantity'), '');
+      expect(api.savedDrafts, isEmpty, reason: 'nothing added until SAVE ITEM');
+    });
+
+    testWidgets('+ with a name several list items fit opens Add item on the list search, quantity filled in', (tester) async {
+      api.refs = RequestReferences(destinations: api.refs.destinations, teams: api.refs.teams, catalog: [
+        pipe,
+        const CatalogItem(id: 'k40', kind: ItemKind.material, name: 'Cement', spec: '40kg', unit: 'bag', category: ''),
+        const CatalogItem(id: 'k25', kind: ItemKind.material, name: 'Cement', spec: '25kg', unit: 'bag', category: ''),
+      ]);
+      await show(tester, api.newDraft(), []);
+      await quickAdd(tester, 'cement', '3');
+      expect(find.text('Add item'), findsOneWidget);
+      expect(fieldText(tester, 'item-search'), 'cement');
+      expect(find.byKey(const Key('catalog-k40')), findsOneWidget);
+      expect(find.byKey(const Key('catalog-k25')), findsOneWidget);
+      expect(fieldText(tester, 'item-quantity'), '3');
+    });
+
+    testWidgets('+ with a name nothing on the list matches opens Describe it: name and quantity filled, cursor on Unit', (tester) async {
+      await show(tester, api.newDraft(), []);
+      await quickAdd(tester, 'Add', '11');
+      expect(find.text('Add item'), findsOneWidget);
+      expect(find.text('Nothing in the list matches.'), findsNothing, reason: 'straight to Describe it');
+      expect(fieldText(tester, 'item-name'), 'Add');
+      expect(fieldText(tester, 'item-quantity'), '11');
+      expect(hasFocus(tester, 'item-unit'), isTrue, reason: 'the one box left to fill');
+      expect(find.byKey(const Key('item-kind-material')), findsOneWidget);
+      expect(tester.widget<WmChoiceChip>(find.byKey(const Key('item-kind-material'))).selected, isTrue);
+      await tester.enterText(find.byKey(const Key('item-unit')), 'pc');
+      await tapKey(tester, 'item-save');
+      final line = api.savedDrafts.values.single.lines.single;
+      expect(line.catalogItemId, isNull);
+      expect(line.description, 'Add');
+      expect(line.unit, 'pc');
+      expect(line.quantity, '11');
+      expect(find.textContaining('Not in the list'), findsOneWidget);
+      expect(fieldText(tester, 'quick-name'), '', reason: 'a saved item clears the two boxes');
+    });
+
+    testWidgets('+ with a name only a tool matches opens Add item on Tool', (tester) async {
+      await show(tester, api.newDraft(), []);
+      await quickAdd(tester, 'dri', '1');
+      expect(tester.widget<WmChoiceChip>(find.byKey(const Key('item-kind-tool'))).selected, isTrue);
+      expect(find.byKey(const Key('catalog-c2')), findsOneWidget);
+      expect(fieldText(tester, 'item-search'), 'dri');
+    });
+
+    testWidgets('+ with empty boxes opens a blank Add item, as before', (tester) async {
+      await show(tester, api.newDraft(), []);
+      await quickAdd(tester, '', '');
+      expect(find.text('Add item'), findsOneWidget);
+      expect(fieldText(tester, 'item-search'), '');
+      expect(find.byKey(const Key('catalog-c1')), findsOneWidget, reason: 'the list, not Describe it');
+      expect(hasFocus(tester, 'item-search'), isFalse);
+    });
+
+    testWidgets('Describe it tapped by hand puts the cursor on Unit once the name is filled from the search', (tester) async {
+      await show(tester, api.newDraft(), []);
+      await tester.tap(find.byKey(const Key('add-item')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('item-search')), 'elbow 45');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('describe-item')));
+      await tester.pumpAndSettle();
+      expect(hasFocus(tester, 'item-unit'), isTrue);
+    });
+
+    testWidgets('editing a described item puts the cursor nowhere', (tester) async {
+      final d = api.newDraft().copyWith(lines: [const DraftLine(id: 'x1', description: 'Elbow', unit: 'pc', quantity: '2')]);
+      await api.saveDraft(d);
+      await show(tester, d, []);
+      await tester.tap(find.byKey(const Key('line-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit item'), findsOneWidget);
+      expect(hasFocus(tester, 'item-unit'), isFalse);
+      expect(hasFocus(tester, 'item-name'), isFalse);
     });
 
     testWidgets('a resumed draft with only a team chosen still offers Delete draft', (tester) async {
@@ -216,7 +320,22 @@ void main() {
       await tester.tap(find.byKey(const Key('send-request')));
       await tester.pumpAndSettle();
       expect(find.text('Add item'), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('item-search'))).controller!.text, 'cement');
+      expect(tester.widget<TextField>(find.byKey(const Key('item-name'))).controller!.text, 'cement',
+          reason: 'not on the list: Describe it, as +');
+      expect(api.sent, isEmpty);
+    });
+
+    testWidgets('SEND REQUEST with a fitting item in the quick-add boxes adds it and still sends nothing', (tester) async {
+      final d = api.newDraft().copyWith(destination: site, lines: [DraftLine.fromCatalog('x1', pipe).copyWith(quantity: '2')]);
+      await api.saveDraft(d);
+      await show(tester, d, []);
+      await tester.enterText(find.byKey(const Key('quick-name')), 'drill');
+      await tester.enterText(find.byKey(const Key('quick-qty')), '1');
+      await tester.ensureVisible(find.byKey(const Key('send-request')));
+      await tester.tap(find.byKey(const Key('send-request')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ItemEditorScreen), findsNothing);
+      expect(find.text('ITEMS (2)'), findsOneWidget, reason: 'the worker sees it before sending');
       expect(api.sent, isEmpty);
     });
 

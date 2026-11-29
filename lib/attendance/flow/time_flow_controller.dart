@@ -11,6 +11,7 @@ import '../domain/description_chips.dart';
 import '../domain/event_id.dart';
 import '../domain/location_verification.dart';
 import '../domain/work_date.dart';
+import '../domain/work_photos.dart';
 
 /// The four steps of the design, plus the confirmation that ends them.
 enum FlowStep { pickProject, takePhoto, checkPhoto, describe, confirmed }
@@ -33,6 +34,9 @@ class CapturedPhoto {
 
 /// ONE flow for both directions (Time Out is "the same five, in brown").
 /// Ported from DACS Attendance's TimeFlowViewModel.
+///
+/// Since 0119 Time Out takes no face photo: 3 to 6 WORK photos on the photo
+/// step (no "Is this photo clear?" step), then a required note. Three steps.
 class TimeFlowController extends ChangeNotifier {
   TimeFlowController({
     required this.direction,
@@ -60,6 +64,7 @@ class TimeFlowController extends ChangeNotifier {
   bool _loadingProjects = true;
   String? _selectedKey;
   CapturedPhoto? _photo;
+  final List<CapturedPhoto> _workPhotos = [];
   String _description = '';
   bool _submitting = false;
   AttendanceFailure? _failure;
@@ -79,12 +84,28 @@ class TimeFlowController extends ChangeNotifier {
   /// Matched on "system:id": since 0059 an id alone is ambiguous.
   AttendanceProject? get selectedProject => _projects.where((p) => p.key == _selectedKey).firstOrNull;
 
-  /// "Step N of 4". Confirmation is not a step.
+  /// Time Out records work photos, not a face (0119).
+  bool get takesWorkPhotos => direction == TimeDirection.timeOut;
+
+  /// The Time Out work photos taken so far, in order.
+  List<CapturedPhoto> get workPhotos => List.unmodifiable(_workPhotos);
+  bool get canAddWorkPhoto => _workPhotos.length < maxWorkPhotos;
+  bool get workPhotosReady => _workPhotos.length >= minWorkPhotos;
+
+  /// Time In: the note is optional. Time Out: 15+ characters, trimmed.
+  bool get noteReady => !takesWorkPhotos || noteCharsMissing == 0;
+  int get noteCharsMissing => takesWorkPhotos ? workNoteCharsMissing(_description) : 0;
+
+  /// The photo whose shutter is the record's time: Time In's photo, or the LAST work photo.
+  CapturedPhoto? get shutterPhoto => takesWorkPhotos ? _workPhotos.lastOrNull : _photo;
+
+  /// "Step N of 4" (Time In) or "of 3" (Time Out). Confirmation is not a step.
+  int get totalSteps => takesWorkPhotos ? 3 : 4;
   int get stepNumber => switch (_step) {
         FlowStep.pickProject => 1,
         FlowStep.takePhoto => 2,
-        FlowStep.checkPhoto => 3,
-        FlowStep.describe || FlowStep.confirmed => 4,
+        FlowStep.checkPhoto => takesWorkPhotos ? 2 : 3,
+        FlowStep.describe || FlowStep.confirmed => totalSteps,
       };
 
   Future<void> loadProjects() async {
@@ -114,15 +135,46 @@ class TimeFlowController extends ChangeNotifier {
   }
 
   /// The capture, frozen at the shutter: its time, and the trusted time now.
+  /// Time Out: added to the work photos and the camera stays open; past the
+  /// cap the file is thrown away.
   Future<void> photoTaken(String path, DateTime capturedAt, {required bool mirrored}) async {
+    if (takesWorkPhotos && !canAddWorkPhoto) {
+      _deleteFile(path);
+      return;
+    }
     DateTime? trusted;
     try {
       trusted = await _trustedNow();
     } catch (_) {
       // "Cannot vouch" is null, never a guess.
     }
-    _photo = CapturedPhoto(path: path, capturedAt: capturedAt, trustedAt: trusted, mirrored: mirrored);
-    _step = FlowStep.checkPhoto;
+    final photo = CapturedPhoto(path: path, capturedAt: capturedAt, trustedAt: trusted, mirrored: mirrored);
+    if (takesWorkPhotos) {
+      // Checked again: two shutters can both pass the first check while waiting on the clock.
+      if (!canAddWorkPhoto) {
+        _deleteFile(path);
+        return;
+      }
+      _workPhotos.add(photo);
+    } else {
+      _photo = photo;
+      _step = FlowStep.checkPhoto;
+    }
+    _failure = null;
+    _notify();
+  }
+
+  /// Deletes one Time Out work photo, file and all.
+  void removeWorkPhoto(int index) {
+    if (index < 0 || index >= _workPhotos.length) return;
+    _deleteFile(_workPhotos.removeAt(index).path);
+    _notify();
+  }
+
+  /// Time Out: on to the note, once there are enough work photos.
+  void confirmWorkPhotos() {
+    if (!takesWorkPhotos || !workPhotosReady) return;
+    _step = FlowStep.describe;
     _failure = null;
     _notify();
   }
@@ -159,12 +211,14 @@ class TimeFlowController extends ChangeNotifier {
       case FlowStep.confirmed:
         return false;
       case FlowStep.takePhoto:
+        // Time Out keeps its work photos: the caption is burned in at SUBMIT,
+        // with the project picked then.
         _step = FlowStep.pickProject;
       case FlowStep.checkPhoto:
         _discardPhoto();
         _step = FlowStep.takePhoto;
       case FlowStep.describe:
-        _step = FlowStep.checkPhoto;
+        _step = takesWorkPhotos ? FlowStep.takePhoto : FlowStep.checkPhoto;
     }
     _failure = null;
     _notify();
@@ -175,8 +229,10 @@ class TimeFlowController extends ChangeNotifier {
     // Guards the commonest duplicate: a slow phone and a second tap.
     if (_submitting) return;
     final project = selectedProject;
-    final photo = _photo;
+    final photo = shutterPhoto;
     if (project == null || photo == null) return;
+    // The app enforces the Time Out rule itself; the server only re-checks it.
+    if (takesWorkPhotos && !(workPhotosReady && noteReady)) return;
     _submitting = true;
     _failure = null;
     _notify();
@@ -198,6 +254,8 @@ class TimeFlowController extends ChangeNotifier {
 
     try {
       final note = _description.trim();
+      // Time Out: the main photo is the FIRST work photo; the time is the LAST one's shutter.
+      final main = takesWorkPhotos ? _workPhotos.first : photo;
       _saved = await _attendance.submit(
         SubmissionRequest(
           direction: direction,
@@ -205,7 +263,11 @@ class TimeFlowController extends ChangeNotifier {
           projectId: project.id,
           capturedAt: photo.capturedAt,
           trustedAt: photo.trustedAt,
-          photoPath: photo.path,
+          photoPath: main.path,
+          photoTakenAt: takesWorkPhotos ? main.capturedAt : null,
+          extraPhotos: takesWorkPhotos
+              ? [for (final p in _workPhotos.skip(1)) WorkPhoto(path: p.path, takenAt: p.capturedAt, mirrored: p.mirrored)]
+              : const [],
           description: note.isEmpty ? null : note,
           eventId: eventId,
           latitude: fix.latitude,
@@ -215,7 +277,7 @@ class TimeFlowController extends ChangeNotifier {
           permissionDenied: fix.permissionDenied,
           locationStatus: check.status.wire,
         ),
-        mirrorPhoto: photo.mirrored,
+        mirrorPhoto: main.mirrored,
       );
       _step = FlowStep.confirmed;
     } catch (e) {
@@ -226,17 +288,26 @@ class TimeFlowController extends ChangeNotifier {
     _notify();
   }
 
-  /// The worker left the flow: a photo that was never submitted is deleted.
+  /// The worker left the flow: photos that were never submitted are deleted.
   void abandon() {
-    if (_step != FlowStep.confirmed && !_submitting) _discardPhoto();
+    if (_step != FlowStep.confirmed && !_submitting) {
+      _discardPhoto();
+      for (final p in _workPhotos) {
+        _deleteFile(p.path);
+      }
+      _workPhotos.clear();
+    }
   }
 
   void _discardPhoto() {
     final p = _photo;
     _photo = null;
-    if (p == null) return;
+    if (p != null) _deleteFile(p.path);
+  }
+
+  void _deleteFile(String path) {
     try {
-      File(p.path).deleteSync();
+      File(path).deleteSync();
     } catch (_) {
       // Already gone.
     }

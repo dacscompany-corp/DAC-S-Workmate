@@ -218,6 +218,44 @@ void main() {
     expect(find.text('Time In · 8:00 AM'), findsOneWidget);
   });
 
+  testWidgets("a Time Out's other work photos show under the day, and open full screen (0119)", (tester) async {
+    final day = closedDay(inPhoto: 'in.jpg', outPhoto: 'out.jpg');
+    attendance.historyRecords = [
+      AttendanceRecord(
+        id: day.id,
+        workDate: day.workDate,
+        status: day.status,
+        timeInAt: day.timeInAt,
+        timeOutAt: day.timeOutAt,
+        timeInProjectName: day.timeInProjectName,
+        timeOutProjectName: day.timeOutProjectName,
+        totalMinutes: day.totalMinutes,
+        timeInPhotoPath: day.timeInPhotoPath,
+        timeOutPhotoPath: day.timeOutPhotoPath,
+        timeOutExtraPhotoPaths: const ['out-2.jpg', 'out-3.jpg'],
+      ),
+    ];
+    await show(tester, photoUrl: (p) async => 'https://example.invalid/$p');
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.text('More work photos'), findsOneWidget);
+    expect(find.byKey(const Key('day-work-photo-0')), findsOneWidget);
+    expect(find.byKey(const Key('day-work-photo-1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('day-work-photo-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(PhotoViewer), findsOneWidget);
+    expect(find.text('Time Out · work photo 3'), findsOneWidget);
+  });
+
+  testWidgets('a day without extra work photos shows no extra row', (tester) async {
+    attendance.historyRecords = [closedDay(inPhoto: 'in.jpg', outPhoto: 'out.jpg')];
+    await show(tester, photoUrl: (p) async => 'https://example.invalid/$p');
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.text('More work photos'), findsNothing);
+  });
+
   testWidgets('a day with no record opens nothing', (tester) async {
     await show(tester);
     await tester.tap(find.text('No record').first);

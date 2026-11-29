@@ -11,6 +11,7 @@ import '../../ui/theme.dart';
 import '../../ui/wm_chips.dart';
 import '../../ui/wm_page.dart';
 import '../../ui/wm_sheet.dart';
+import '../domain/catalog_match.dart';
 import '../domain/quantity.dart';
 import '../domain/request_draft.dart';
 import '../domain/request_models.dart';
@@ -313,11 +314,7 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final kind = _line.kind;
-    final q = _search.text.trim().toLowerCase();
-    final matches = widget.catalog
-        .where((c) => c.kind == kind && (q.isEmpty || '${c.name} ${c.spec} ${c.category}'.toLowerCase().contains(q)))
-        .take(30)
-        .toList();
+    final matches = searchCatalog(widget.catalog, kind, _search.text).take(30).toList();
     final showMember = kind == ItemKind.material && widget.team != null && widget.iLead;
     return WmPage(
       title: widget.isNew ? 'Add item' : 'Edit item',
@@ -392,7 +389,13 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
             const SizedBox(height: 10),
             KeyedSubtree(key: _nameKey, child: _field(_description, 'Item name', 'item-name', error: _error(DraftIssueKind.noDescription))),
             _field(_spec, 'Size / type (optional)', 'item-spec'),
-            KeyedSubtree(key: _unitKey, child: _field(_unit, 'Unit (pc, bag, m…)', 'item-unit', error: _error(DraftIssueKind.noUnit))),
+            // The name already filled (typed in New request, or carried over from
+            // the search): the cursor waits on Unit, the one box left (spec §13).
+            KeyedSubtree(
+              key: _unitKey,
+              child: _field(_unit, 'Unit (pc, bag, m…)', 'item-unit',
+                  error: _error(DraftIssueKind.noUnit), autofocus: _description.text.trim().isNotEmpty && _unit.text.trim().isEmpty),
+            ),
             _field(_category, 'Trade (optional, e.g. plumbing)', 'item-category'),
             if (widget.catalog.isNotEmpty)
               TextButton(onPressed: () => setState(() => _describing = false), child: const Text('Pick from the list instead')),
@@ -488,11 +491,13 @@ class _ItemEditorScreenState extends State<ItemEditorScreen> {
 
   String? _error(DraftIssueKind k) => _tried && _problems.contains(k) ? draftIssueText(k) : null;
 
-  Widget _field(TextEditingController c, String label, String key, {TextInputType? keyboard, String? error}) => Padding(
+  /// [autofocus] counts only when the field first appears (Flutter's rule).
+  Widget _field(TextEditingController c, String label, String key, {TextInputType? keyboard, String? error, bool autofocus = false}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: TextField(
           key: Key(key),
           controller: c,
+          autofocus: autofocus,
           keyboardType: keyboard,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(labelText: label, errorText: error),

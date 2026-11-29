@@ -56,14 +56,25 @@ class AttendanceRepository implements AttendanceApi {
     // must point at the exact bytes that will be uploaded.
     final dir = await photoDir();
     await dir.create(recursive: true);
-    final prepared = await device.preparePhoto(
+    final prepared = await _prepare(
       source: r.photoPath,
       target: '${dir.path}${Platform.pathSeparator}${r.eventId}.jpg',
-      caption: photoOverlayCaption(projectName, r.capturedAt),
+      caption: photoOverlayCaption(projectName, r.photoTakenAt ?? r.capturedAt),
       mirror: mirrorPhoto,
     );
+    // A Time Out's other work photos (0119), each stamped with its OWN shutter.
+    final extras = <String>[];
+    for (var i = 0; i < r.extraPhotos.length; i++) {
+      final photo = r.extraPhotos[i];
+      extras.add(await _prepare(
+        source: photo.path,
+        target: '${dir.path}${Platform.pathSeparator}${r.eventId}-${i + 2}.jpg',
+        caption: photoOverlayCaption(projectName, photo.takenAt),
+        mirror: photo.mirrored,
+      ));
+    }
     // Decided HERE, at capture time — the upload happens later, with signal by definition.
-    final queued = r.withPhoto(prepared, wasOffline: !await device.isOnline());
+    final queued = r.withPhoto(prepared, wasOffline: !await device.isOnline(), extraPaths: extras);
 
     await db.insertPending(PendingSubmission.fromRequest(queued, workerId: workerId, projectName: projectName, createdAt: _now()));
     final mirror = await _mirrorAfter(workerId, queued, workDate, projectName);
@@ -178,11 +189,21 @@ class AttendanceRepository implements AttendanceApi {
     // Only this worker's own, and only a refused row: a sendable one is still owed to the server.
     if (row == null || row.workerId != currentWorkerId() || !row.failedPermanently) return;
     await db.deletePending(eventId);
-    try {
-      await File(row.photoLocalPath).delete();
-    } catch (_) {
-      // Already gone; the row was the thing that mattered.
+    for (final path in row.allPhotoLocalPaths) {
+      try {
+        await File(path).delete();
+      } catch (_) {
+        // Already gone; the row was the thing that mattered.
+      }
     }
+  }
+
+  /// The preparer deletes each raw capture once its copy is made. If a later
+  /// photo of the same Time Out fails, the retry (same event id, same targets)
+  /// reuses the copies already made instead of failing on the missing raw file.
+  Future<String> _prepare({required String source, required String target, required String caption, required bool mirror}) async {
+    if (!File(source).existsSync() && File(target).existsSync()) return target;
+    return device.preparePhoto(source: source, target: target, caption: caption, mirror: mirror);
   }
 
   Future<AttendanceRecord> _mirrorAfter(String workerId, SubmissionRequest r, String workDate, String projectName) async {

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:workmate/attendance/domain/attendance_failure.dart';
+import 'package:workmate/attendance/domain/submission_queue.dart';
+import 'package:workmate/attendance/ui/attendance_copy.dart';
 
 PostgrestException rpcError(String code) => PostgrestException(message: code, code: 'P0001');
 
@@ -44,6 +46,16 @@ void main() {
     expect(AttendanceFailure.of(TimeoutException('slow')), AttendanceFailure.noConnection);
     expect(AttendanceFailure.of(http.ClientException('closed')), AttendanceFailure.noConnection);
     expect(AttendanceFailure.of(AuthRetryableFetchException(message: 'offline')), AttendanceFailure.noConnection);
+  });
+
+  test('the four work-photo refusals (0119) are one permanent refusal, never a retry', () {
+    for (final code in ['WORK_PHOTOS_REQUIRED', 'WORK_PHOTOS_TOO_MANY', 'WORK_PHOTO_PATH_INVALID', 'WORK_NOTE_REQUIRED']) {
+      expect(AttendanceFailure.of(rpcError(code)), AttendanceFailure.workProofRefused, reason: code);
+    }
+    expect(outcomeFor(AttendanceFailure.workProofRefused), QueueOutcome.failPermanently);
+    expect(worthRetrying(AttendanceFailure.workProofRefused), isFalse);
+    expect(failureCopy(AttendanceFailure.workProofRefused).english,
+        'The photos or note for this Time Out did not reach the office correctly. Tell the office.');
   });
 
   test('an unrecognised database error does not masquerade as a known one', () {

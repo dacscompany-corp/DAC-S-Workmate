@@ -27,6 +27,21 @@ class PhotoMathTest {
         assertEquals(MIN_CAPTION_TEXT_SIZE_RATIO * 40f, size, 0.01f)
     }
 
+    @Test fun `the caption splits into project and date-time lines`() {
+        assertEquals(
+            "Barlin Residence" to "24 Nov 2026 · 12:48 PM",
+            splitCaption("Barlin Residence · 24 Nov 2026 · 12:48 PM")
+        )
+    }
+
+    @Test fun `a project name with its own dot keeps it on the first line`() {
+        assertEquals("Lot 4 · Phase 2" to "1 Sep 2026 · 3:00 PM", splitCaption("Lot 4 · Phase 2 · 1 Sep 2026 · 3:00 PM"))
+    }
+
+    @Test fun `an unexpected caption stays whole`() {
+        assertEquals("Time Out" to "", splitCaption("Time Out"))
+    }
+
     @Test fun `a capture already inside the budget is decoded whole`() {
         assertEquals(1, photoSampleSize(1600, 1200, budget))
         assertEquals(1, photoSampleSize(800, 600, budget))

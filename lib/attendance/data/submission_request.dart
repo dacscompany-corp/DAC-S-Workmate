@@ -1,6 +1,17 @@
+import 'dart:convert';
+
 import '../domain/attendance_record.dart';
 import '../domain/submission_queue.dart';
 import '../domain/work_date.dart';
+
+/// One of a Time Out's work photos after the first (0119): the file, its own
+/// shutter time (burned into its caption) and whether it came from the front camera.
+class WorkPhoto {
+  const WorkPhoto({required this.path, required this.takenAt, this.mirrored = false});
+  final String path;
+  final DateTime takenAt;
+  final bool mirrored;
+}
 
 /// Everything needed to record one Time In or Time Out. [eventId] is minted
 /// once when the worker first taps SUBMIT and reused for every retry (the RPCs
@@ -15,6 +26,8 @@ class SubmissionRequest {
     required this.photoPath,
     required this.description,
     required this.eventId,
+    this.photoTakenAt,
+    this.extraPhotos = const [],
     this.latitude,
     this.longitude,
     this.accuracyMetres,
@@ -32,6 +45,13 @@ class SubmissionRequest {
   /// The shutter by the clock the worker cannot change (0078), or null.
   final DateTime? trustedAt;
   final String photoPath;
+
+  /// When [photoPath] was taken, for its caption. Null = [capturedAt] (Time In).
+  /// A Time Out's main photo is its FIRST work photo, while [capturedAt] is its last.
+  final DateTime? photoTakenAt;
+
+  /// A Time Out's other work photos, in the order taken (0119). Empty for Time In.
+  final List<WorkPhoto> extraPhotos;
   final String? description;
   final String eventId;
   final double? latitude;
@@ -46,13 +66,20 @@ class SubmissionRequest {
   /// The device's own verdict, kept LOCAL so a queued row can explain itself.
   final String? locationStatus;
 
-  SubmissionRequest withPhoto(String path, {required bool wasOffline}) => SubmissionRequest(
+  /// The same request pointing at the PREPARED files (caption burned in, mirror
+  /// applied), so the extras are no longer mirrored.
+  SubmissionRequest withPhoto(String path, {required bool wasOffline, List<String> extraPaths = const []}) => SubmissionRequest(
         direction: direction,
         projectSystem: projectSystem,
         projectId: projectId,
         capturedAt: capturedAt,
         trustedAt: trustedAt,
         photoPath: path,
+        photoTakenAt: photoTakenAt,
+        extraPhotos: [
+          for (var i = 0; i < extraPaths.length; i++)
+            WorkPhoto(path: extraPaths[i], takenAt: i < extraPhotos.length ? extraPhotos[i].takenAt : capturedAt),
+        ],
         description: description,
         eventId: eventId,
         latitude: latitude,
@@ -77,6 +104,7 @@ class PendingSubmission {
     required this.capturedAtMs,
     required this.trustedAtMs,
     required this.photoLocalPath,
+    this.extraPhotoLocalPaths = const [],
     required this.description,
     required this.latitude,
     required this.longitude,
@@ -103,6 +131,7 @@ class PendingSubmission {
         capturedAtMs: r.capturedAt.millisecondsSinceEpoch,
         trustedAtMs: r.trustedAt?.millisecondsSinceEpoch,
         photoLocalPath: r.photoPath,
+        extraPhotoLocalPaths: [for (final p in r.extraPhotos) p.path],
         description: r.description,
         latitude: r.latitude,
         longitude: r.longitude,
@@ -127,6 +156,7 @@ class PendingSubmission {
         capturedAtMs: m['captured_at']! as int,
         trustedAtMs: m['trusted_at'] as int?,
         photoLocalPath: m['photo_local_path']! as String,
+        extraPhotoLocalPaths: _extraPaths(m['extra_photo_local_paths'] as String?),
         description: m['description'] as String?,
         latitude: (m['latitude'] as num?)?.toDouble(),
         longitude: (m['longitude'] as num?)?.toDouble(),
@@ -150,6 +180,10 @@ class PendingSubmission {
   final int capturedAtMs;
   final int? trustedAtMs;
   final String photoLocalPath;
+
+  /// A Time Out's other work photos, in order (0119). Empty on rows queued by
+  /// WorkMate 1029 and on every Time In: those send exactly as before.
+  final List<String> extraPhotoLocalPaths;
   final String? description;
   final double? latitude;
   final double? longitude;
@@ -165,6 +199,12 @@ class PendingSubmission {
 
   DateTime get capturedAt => DateTime.fromMillisecondsSinceEpoch(capturedAtMs, isUtc: true);
 
+  /// Every photo file this row owns, the main one first.
+  List<String> get allPhotoLocalPaths => [photoLocalPath, ...extraPhotoLocalPaths];
+
+  static List<String> _extraPaths(String? json) =>
+      json == null || json.isEmpty ? const [] : List<String>.from(jsonDecode(json) as List);
+
   Map<String, Object?> toMap() => {
         'event_id': eventId,
         'worker_id': workerId,
@@ -175,6 +215,7 @@ class PendingSubmission {
         'captured_at': capturedAtMs,
         'trusted_at': trustedAtMs,
         'photo_local_path': photoLocalPath,
+        'extra_photo_local_paths': extraPhotoLocalPaths.isEmpty ? null : jsonEncode(extraPhotoLocalPaths),
         'description': description,
         'latitude': latitude,
         'longitude': longitude,
@@ -201,6 +242,7 @@ class PendingSubmission {
       capturedAt: capturedAt,
       trustedAt: trustedAtMs == null ? null : DateTime.fromMillisecondsSinceEpoch(trustedAtMs!, isUtc: true),
       photoPath: photoLocalPath,
+      extraPhotos: [for (final p in extraPhotoLocalPaths) WorkPhoto(path: p, takenAt: capturedAt)],
       description: description,
       eventId: eventId,
       latitude: latitude,

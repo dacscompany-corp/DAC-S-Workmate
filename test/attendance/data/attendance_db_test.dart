@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workmate/attendance/data/attendance_db.dart';
@@ -115,5 +117,69 @@ void main() {
     expect(list.map((p) => p.id), ['a']);
     expect(list.single.geofence!.radiusMetres, 150);
     expect(await db.projects('w2'), isEmpty);
+  });
+
+  test('a Time Out\'s extra work photos survive the round trip, in order (0119)', () async {
+    final r = SubmissionRequest(
+      direction: TimeDirection.timeOut,
+      projectSystem: ProjectSystem.pc,
+      projectId: 'p1',
+      capturedAt: DateTime.parse('2026-08-19T09:32:00Z'),
+      trustedAt: null,
+      photoPath: '/files/e1.jpg',
+      photoTakenAt: DateTime.parse('2026-08-19T09:30:00Z'),
+      extraPhotos: [
+        WorkPhoto(path: '/files/e1-2.jpg', takenAt: DateTime.parse('2026-08-19T09:31:00Z')),
+        WorkPhoto(path: '/files/e1-3.jpg', takenAt: DateTime.parse('2026-08-19T09:32:00Z')),
+      ],
+      description: 'Laid hollow blocks, 2F wall',
+      eventId: 'e1',
+    );
+    await db.insertPending(PendingSubmission.fromRequest(r, workerId: 'w1', projectName: 'A', createdAt: DateTime.now()));
+    final row = (await db.sendable('w1')).single;
+    expect(row.extraPhotoLocalPaths, ['/files/e1-2.jpg', '/files/e1-3.jpg']);
+    expect(row.allPhotoLocalPaths, ['/files/e1.jpg', '/files/e1-2.jpg', '/files/e1-3.jpg']);
+    expect(row.toRequest()!.extraPhotos.map((p) => p.path), ['/files/e1-2.jpg', '/files/e1-3.jpg']);
+  });
+
+  test('a row with no extras stores null, never an empty list', () async {
+    await db.insertPending(PendingSubmission.fromRequest(request(), workerId: 'w1', projectName: 'A', createdAt: DateTime.now()));
+    final row = (await db.sendable('w1')).single;
+    expect(row.toMap()['extra_photo_local_paths'], isNull);
+    expect(row.extraPhotoLocalPaths, isEmpty);
+  });
+
+  test('a v1 queue (WorkMate 1029) upgrades to v2 and its Time Out still reads, with no extras (0119)', () async {
+    final dir = await Directory.systemTemp.createTemp('wmdbv1');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}${Platform.pathSeparator}attendance.db';
+    // The v1 table exactly as 1029 created it.
+    final v1 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (d, _) => d.execute('''
+            create table pending_submission (
+              event_id text primary key, worker_id text not null, direction text not null,
+              project_system text not null, project_id text not null, project_name text not null,
+              captured_at integer not null, trusted_at integer, photo_local_path text not null,
+              description text, latitude real, longitude real, accuracy_metres real,
+              was_offline integer not null, is_mock integer not null default 0,
+              permission_denied integer not null default 0, location_status text,
+              attempts integer not null default 0, last_error text,
+              failed_permanently integer not null default 0, created_at integer not null)'''),
+        ));
+    await v1.insert('pending_submission', {
+      'event_id': 'old', 'worker_id': 'w1', 'direction': 'OUT', 'project_system': 'pc', 'project_id': 'p1',
+      'project_name': 'A', 'captured_at': 1, 'photo_local_path': '/files/old.jpg', 'was_offline': 1, 'created_at': 1,
+    });
+    await v1.close();
+
+    final upgraded = await AttendanceDb.open(databaseFactoryFfi, path, singleInstance: false);
+    addTearDown(upgraded.close);
+    final row = (await upgraded.sendable('w1')).single;
+    expect(row.eventId, 'old');
+    expect(row.extraPhotoLocalPaths, isEmpty);
+    expect(row.allPhotoLocalPaths, ['/files/old.jpg']);
+    expect(row.toRequest()!.extraPhotos, isEmpty);
   });
 }

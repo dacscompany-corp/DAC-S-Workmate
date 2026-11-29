@@ -50,6 +50,9 @@ Bilingual failureCopy(AttendanceFailure f) => switch (f) {
       AttendanceFailure.appUpdateRequired => const Bilingual(
           'This app is out of date. Ask the office for the new version — your saved record will be sent after you update.',
           'Luma na ang app na ito. Humingi sa opisina ng bagong bersyon — maipapadala ang naka-save mong record pagkatapos mag-update.'),
+      AttendanceFailure.workProofRefused => const Bilingual(
+          'The photos or note for this Time Out did not reach the office correctly. Tell the office.',
+          'Hindi naipadala nang tama ang mga litrato o note ng Time Out na ito. Sabihan ang office.'),
       AttendanceFailure.sessionExpired => const Bilingual('Please log in again.', 'Mag-log in ulit.'),
       AttendanceFailure.noConnection =>
         const Bilingual('No signal right now. Try again in a moment.', 'Walang signal ngayon. Subukan ulit mamaya.'),

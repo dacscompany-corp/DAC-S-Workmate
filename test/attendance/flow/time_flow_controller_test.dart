@@ -253,6 +253,133 @@ void main() {
     expect(c.step, FlowStep.confirmed);
   });
 
+  group('Time Out work photos (0119)', () {
+    late Directory tmp;
+    setUp(() async => tmp = await Directory.systemTemp.createTemp('wmwork'));
+    tearDown(() async {
+      if (tmp.existsSync()) await tmp.delete(recursive: true);
+    });
+
+    File raw(int i) => File('${tmp.path}/raw-$i.jpg')..writeAsBytesSync([i]);
+    DateTime shot(int i) => DateTime.parse('2026-08-19T02:00:00Z').add(Duration(minutes: i));
+
+    Future<TimeFlowController> atWorkPhotos(int n) async {
+      final c = flow(d: TimeDirection.timeOut);
+      await c.loadProjects();
+      c.selectProject(abc.key);
+      c.confirmProject();
+      for (var i = 0; i < n; i++) {
+        await c.photoTaken(raw(i).path, shot(i), mirrored: false);
+      }
+      return c;
+    }
+
+    test('photos stay on the photo step and count up; 3 open the note', () async {
+      final c = await atWorkPhotos(2);
+      expect(c.takesWorkPhotos, isTrue);
+      expect(c.step, FlowStep.takePhoto);
+      expect(c.workPhotos.length, 2);
+      expect(c.workPhotosReady, isFalse);
+      c.confirmWorkPhotos();
+      expect(c.step, FlowStep.takePhoto);
+      await c.photoTaken(raw(2).path, shot(2), mirrored: false);
+      expect(c.workPhotosReady, isTrue);
+      c.confirmWorkPhotos();
+      expect(c.step, FlowStep.describe);
+      expect(c.stepNumber, 3);
+      expect(c.totalSteps, 3);
+    });
+
+    test('a 7th photo is refused and its file deleted', () async {
+      final c = await atWorkPhotos(6);
+      expect(c.canAddWorkPhoto, isFalse);
+      final seventh = raw(7);
+      await c.photoTaken(seventh.path, shot(7), mirrored: false);
+      expect(c.workPhotos.length, 6);
+      expect(seventh.existsSync(), isFalse);
+    });
+
+    test('Back from the note keeps the photos; deleting one closes the gate', () async {
+      final c = await atWorkPhotos(3);
+      c.confirmWorkPhotos();
+      expect(c.back(), isTrue);
+      expect(c.step, FlowStep.takePhoto);
+      expect(c.workPhotos.length, 3);
+      final first = c.workPhotos.first.path;
+      c.removeWorkPhoto(0);
+      expect(File(first).existsSync(), isFalse);
+      expect(c.workPhotos.length, 2);
+      expect(c.workPhotosReady, isFalse);
+    });
+
+    test('Back to the project step keeps the photos', () async {
+      final c = await atWorkPhotos(3);
+      expect(c.back(), isTrue);
+      expect(c.step, FlowStep.pickProject);
+      expect(c.workPhotos.length, 3);
+      expect(c.workPhotos.every((p) => File(p.path).existsSync()), isTrue);
+    });
+
+    test('the note gates SUBMIT', () async {
+      final c = await atWorkPhotos(3);
+      c.confirmWorkPhotos();
+      c.setDescription('Laid blocks');
+      expect(c.noteReady, isFalse);
+      expect(c.noteCharsMissing, 4);
+      await c.submit();
+      expect(attendance.submitted, isEmpty);
+      c.setDescription(' ' * 20);
+      expect(c.noteReady, isFalse);
+      c.setDescription('Laid hollow blocks, 2F');
+      expect(c.noteReady, isTrue);
+      expect(c.noteCharsMissing, 0);
+    });
+
+    test('submit refuses fewer than 3 photos even if called', () async {
+      final c = await atWorkPhotos(3);
+      c.confirmWorkPhotos();
+      c.setDescription('Laid hollow blocks, 2F');
+      c.back();
+      c.removeWorkPhoto(2);
+      await c.submit();
+      expect(attendance.submitted, isEmpty);
+    });
+
+    test('submit sends the last shutter as the time and the first photo as the main one', () async {
+      trusted = DateTime.parse('2026-08-19T02:02:05Z');
+      final c = await atWorkPhotos(3);
+      c.confirmWorkPhotos();
+      c.setDescription('  Laid hollow blocks, 2F  ');
+      await c.submit();
+      final r = attendance.submitted.single;
+      expect(r.direction, TimeDirection.timeOut);
+      expect(r.capturedAt, shot(2));
+      expect(r.trustedAt, DateTime.parse('2026-08-19T02:02:05Z'));
+      expect(r.photoPath, c.workPhotos[0].path);
+      expect(r.photoTakenAt, shot(0));
+      expect(r.extraPhotos.map((p) => p.path), [c.workPhotos[1].path, c.workPhotos[2].path]);
+      expect(r.extraPhotos.map((p) => p.takenAt), [shot(1), shot(2)]);
+      expect(r.description, 'Laid hollow blocks, 2F');
+      expect(c.step, FlowStep.confirmed);
+      expect(c.shutterPhoto!.capturedAt, shot(2));
+    });
+
+    test('abandon deletes every work photo', () async {
+      final c = await atWorkPhotos(3);
+      final paths = c.workPhotos.map((p) => p.path).toList();
+      c.abandon();
+      expect(paths.any((p) => File(p).existsSync()), isFalse);
+    });
+
+    test('Time In is untouched: four steps, the note optional', () async {
+      final c = await atDescribe();
+      expect(c.takesWorkPhotos, isFalse);
+      expect(c.totalSteps, 4);
+      expect(c.noteReady, isTrue);
+      expect(c.shutterPhoto, c.photo);
+    });
+  });
+
   test('one event id per flow', () {
     final a = flow();
     final b = flow();

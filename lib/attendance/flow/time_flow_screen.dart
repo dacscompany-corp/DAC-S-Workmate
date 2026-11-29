@@ -7,9 +7,11 @@ import '../domain/attendance_record.dart';
 import '../domain/description_chips.dart';
 import '../domain/total_hours.dart';
 import '../domain/work_date.dart';
+import '../domain/work_photos.dart';
 import '../ui/attendance_copy.dart';
 import '../ui/attendance_failure_notice.dart';
 import '../ui/formats.dart';
+import '../ui/photo_stamp.dart';
 import 'time_flow_controller.dart';
 
 /// Why a flow ended without a record, worth telling Home about.
@@ -17,7 +19,13 @@ enum FlowExit { cameraPermission }
 
 /// What the camera step is given. The real one is CameraStep; tests use a fake.
 class CameraStepArgs {
-  const CameraStepArgs({required this.projectName, required this.onTaken, required this.onGiveUp});
+  const CameraStepArgs({
+    required this.projectName,
+    required this.onTaken,
+    required this.onGiveUp,
+    this.workPhotos = false,
+    this.canShoot = true,
+  });
 
   /// Shown in the preview caption, exactly as it will be burned in.
   final String projectName;
@@ -27,6 +35,13 @@ class CameraStepArgs {
 
   /// The worker declined the camera: leave the flow (Home says why).
   final VoidCallback onGiveUp;
+
+  /// Time Out (0119): photos of the WORK. Back camera, no face circle, and the
+  /// camera stays open for the next shot.
+  final bool workPhotos;
+
+  /// False once the Time Out has its 6 photos.
+  final bool canShoot;
 }
 
 typedef CameraStepBuilder = Widget Function(BuildContext context, CameraStepArgs args);
@@ -39,10 +54,26 @@ Color _accentTint(TimeDirection d) => d == TimeDirection.timeIn ? WmColors.green
 /// The headings are QUESTIONS, as the design writes them.
 const _titles = {
   FlowStep.pickProject: ('Which project today?', 'Pick the site you are working on.'),
-  FlowStep.takePhoto: ('Take your photo', 'Face the camera'),
+  FlowStep.takePhoto: ('Take your photo', 'Face the camera in good light. No cap or sunglasses.'),
   FlowStep.checkPhoto: ('Is this photo clear?', 'Check it before you submit'),
   FlowStep.describe: ('What are you working on?', 'Optional — you can skip this'),
 };
+
+/// Time Out's own headings (0119): work photos, then the required note.
+const _timeOutTitles = {
+  FlowStep.takePhoto: ('Take photos of your work', 'At least $minWorkPhotos photos'),
+  FlowStep.describe: ('What did you do today?', 'Required — explain the work you did'),
+};
+
+(String, String) _titleFor(TimeFlowController c) =>
+    (c.takesWorkPhotos ? _timeOutTitles[c.step] : null) ?? _titles[c.step]!;
+
+/// The count under the work-photo strip.
+String workPhotoCountLine(int n) {
+  if (n < minWorkPhotos) return '$n of $minWorkPhotos taken — take ${minWorkPhotos - n} more';
+  if (n < maxWorkPhotos) return '$n photos taken';
+  return '$n photos taken · Maximum $maxWorkPhotos photos';
+}
 
 /// The four-step Time In / Time Out flow and its confirmation. Modal: no tabs
 /// while recording — a worker halfway through has one way forward and one back.
@@ -100,8 +131,20 @@ class _TimeFlowScreenState extends State<TimeFlowScreen> {
           builder: (context, _) {
             final c = widget.controller;
             if (c.step == FlowStep.confirmed) return _Confirmation(controller: c, onDone: widget.onFinished);
-            final dark = c.step == FlowStep.takePhoto;
-            final (title, subtitle) = _titles[c.step]!;
+            // Time In's face photo is a light screen (redesign 24 Nov 2026);
+            // Time Out's work-photo camera keeps the dark one.
+            final dark = c.step == FlowStep.takePhoto && c.takesWorkPhotos;
+            final (title, subtitle) = _titleFor(c);
+            final camera = widget.cameraStep(
+              context,
+              CameraStepArgs(
+                projectName: c.selectedProject?.name ?? '',
+                onTaken: (path, at, mirrored) => c.photoTaken(path, at, mirrored: mirrored),
+                onGiveUp: () => widget.onCancelled(FlowExit.cameraPermission),
+                workPhotos: c.takesWorkPhotos,
+                canShoot: !c.takesWorkPhotos || c.canAddWorkPhoto,
+              ),
+            );
             return Scaffold(
               backgroundColor: dark ? WmColors.previewBackdrop : Colors.white,
               body: SafeArea(
@@ -109,6 +152,7 @@ class _TimeFlowScreenState extends State<TimeFlowScreen> {
                   FlowHeader(
                     direction: c.direction,
                     step: c.stepNumber,
+                    totalSteps: c.totalSteps,
                     title: title,
                     subtitle: subtitle,
                     dark: dark,
@@ -117,14 +161,9 @@ class _TimeFlowScreenState extends State<TimeFlowScreen> {
                   Expanded(
                     child: switch (c.step) {
                       FlowStep.pickProject => _ProjectStep(controller: c),
-                      FlowStep.takePhoto => widget.cameraStep(
-                          context,
-                          CameraStepArgs(
-                            projectName: c.selectedProject?.name ?? '',
-                            onTaken: (path, at, mirrored) => c.photoTaken(path, at, mirrored: mirrored),
-                            onGiveUp: () => widget.onCancelled(FlowExit.cameraPermission),
-                          ),
-                        ),
+                      FlowStep.takePhoto when c.takesWorkPhotos =>
+                        Column(children: [Expanded(child: camera), _WorkPhotoStrip(controller: c)]),
+                      FlowStep.takePhoto => camera,
                       FlowStep.checkPhoto => _CheckStep(controller: c),
                       FlowStep.describe =>
                         _DescribeStep(controller: c, note: _note, onToggleChip: _toggleChip, openSettings: widget.openSettings),
@@ -148,11 +187,15 @@ class FlowHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onBack,
+    this.totalSteps = 4,
     this.dark = false,
   });
 
   final TimeDirection direction;
   final int step;
+
+  /// 4 for Time In, 3 for Time Out (0119).
+  final int totalSteps;
   final String title;
   final String subtitle;
   final VoidCallback onBack;
@@ -182,7 +225,7 @@ class FlowHeader extends StatelessWidget {
             ]),
           ),
           const Spacer(),
-          Text('Step $step of 4', style: monoLabel.copyWith(color: muted, letterSpacing: 0.4)),
+          Text('Step $step of $totalSteps', style: monoLabel.copyWith(color: muted, letterSpacing: 0.4)),
         ]),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 0, 0),
@@ -190,7 +233,7 @@ class FlowHeader extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
-                value: step / 4,
+                value: step / totalSteps,
                 minHeight: 5,
                 color: dark ? Colors.white : accent,
                 backgroundColor: dark ? Colors.white24 : WmColors.hairline,
@@ -325,7 +368,15 @@ class _CheckStep extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(24),
-            child: SizedBox.expand(child: CapturedPhotoView(photo: c.photo!)),
+            // The stamp as it will be burned into the saved file (outside the
+            // mirror flip, so it reads the right way round).
+            child: Stack(fit: StackFit.expand, children: [
+              CapturedPhotoView(photo: c.photo!),
+              Align(
+                alignment: Alignment.topLeft,
+                child: PhotoStamp(projectName: c.selectedProject?.name ?? '', at: c.photo!.capturedAt),
+              ),
+            ]),
           ),
         ),
       ),
@@ -348,6 +399,93 @@ class _CheckStep extends StatelessWidget {
   }
 }
 
+/// Time Out (0119): the photos taken so far under the camera, the count, and
+/// NEXT once there are enough. A tap opens one large, with DELETE PHOTO.
+class _WorkPhotoStrip extends StatelessWidget {
+  const _WorkPhotoStrip({required this.controller});
+  final TimeFlowController controller;
+
+  Future<void> _open(BuildContext context, int index) => showDialog<void>(
+        context: context,
+        builder: (dialog) => Dialog(
+          backgroundColor: WmColors.previewBackdrop,
+          insetPadding: const EdgeInsets.all(16),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: AspectRatio(aspectRatio: 3 / 4, child: CapturedPhotoView(photo: controller.workPhotos[index])),
+              ),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(dialog).pop(),
+                    child: const Text('Close', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: WmColors.brown),
+                    onPressed: () {
+                      controller.removeWorkPhoto(index);
+                      Navigator.of(dialog).pop();
+                    },
+                    child: const Text('DELETE PHOTO'),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final photos = c.workPhotos;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (photos.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (var i = 0; i < photos.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Semantics(
+                    button: true,
+                    label: 'Work photo ${i + 1}',
+                    child: GestureDetector(
+                      key: Key('work-photo-$i'),
+                      onTap: () => _open(context, i),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(width: 52, height: 52, child: CapturedPhotoView(photo: photos[i])),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        const SizedBox(height: 8),
+        Text(workPhotoCountLine(photos.length),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+        const SizedBox(height: 10),
+        FilledButton(
+          key: const Key('work-photos-next'),
+          style: FilledButton.styleFrom(backgroundColor: accentFor(c.direction)),
+          onPressed: c.workPhotosReady ? c.confirmWorkPhotos : null,
+          child: const Text('NEXT · WRITE WHAT YOU DID'),
+        ),
+      ]),
+    );
+  }
+}
+
 class _DescribeStep extends StatelessWidget {
   const _DescribeStep({required this.controller, required this.note, required this.onToggleChip, required this.openSettings});
   final TimeFlowController controller;
@@ -359,46 +497,60 @@ class _DescribeStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final failure = c.failure;
+    // Time Out (0119): no chips — a chip names a trade, it does not say what was done.
+    final work = c.takesWorkPhotos;
     return Column(children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), children: [
           Row(children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: SizedBox(width: 56, height: 56, child: CapturedPhotoView(photo: c.photo!)),
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: CapturedPhotoView(photo: work ? c.workPhotos.first : c.photo!),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Photo taken', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text(work ? '${c.workPhotos.length} work photos' : 'Photo taken',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                 Text(c.selectedProject?.name ?? '', style: const TextStyle(fontSize: 13, color: WmColors.textMuted)),
               ]),
             ),
           ]),
           const SizedBox(height: 20),
-          const Text('TAP ONE', style: monoLabel),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final chip in descriptionChipOptions)
-              _NoteChip(
-                label: chip,
-                selected: isChipSelected(c.description, chip),
-                direction: c.direction,
-                onTap: () => onToggleChip(chip),
-              ),
-          ]),
-          const SizedBox(height: 20),
-          const Text('Or type your own', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-          const SizedBox(height: 8),
+          if (!work) ...[
+            const Text('TAP ONE', style: monoLabel),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final chip in descriptionChipOptions)
+                _NoteChip(
+                  label: chip,
+                  selected: isChipSelected(c.description, chip),
+                  direction: c.direction,
+                  onTap: () => onToggleChip(chip),
+                ),
+            ]),
+            const SizedBox(height: 20),
+            const Text('Or type your own', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+            const SizedBox(height: 8),
+          ],
           TextField(
             key: const Key('note'),
             controller: note,
             onChanged: c.setDescription,
-            minLines: 1,
-            maxLines: 3,
+            minLines: work ? 3 : 1,
+            maxLines: work ? 5 : 3,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'e.g. Gate 2, delivery came'),
+            decoration: InputDecoration(hintText: work ? 'e.g. Laid hollow blocks, 2F wall' : 'e.g. Gate 2, delivery came'),
           ),
+          if (!c.noteReady) ...[
+            const SizedBox(height: 6),
+            Text('${c.noteCharsMissing} more characters needed',
+                key: const Key('note-missing'), style: const TextStyle(fontSize: 13, color: WmColors.textMuted)),
+          ],
           if (failure != null) ...[
             const SizedBox(height: 16),
             AttendanceFailureNotice(failure: failure, onRetry: c.submit, onOpenSettings: openSettings),
@@ -410,7 +562,7 @@ class _DescribeStep extends StatelessWidget {
         child: FilledButton(
           key: const Key('submit'),
           style: FilledButton.styleFrom(backgroundColor: accentFor(c.direction)),
-          onPressed: c.submitting ? null : c.submit,
+          onPressed: c.submitting || !c.noteReady ? null : c.submit,
           child: c.submitting
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
               : Text(c.direction == TimeDirection.timeIn ? 'SUBMIT TIME IN' : 'SUBMIT TIME OUT'),
@@ -459,13 +611,14 @@ class _Confirmation extends StatelessWidget {
     final c = controller;
     final accent = accentFor(c.direction);
     final timeIn = c.direction == TimeDirection.timeIn;
-    final photo = c.photo!;
+    final photo = c.shutterPhoto!;
     final saved = c.saved!;
     final note = c.description.trim();
     final rows = <(String, String, bool)>[
       (timeIn ? 'Time in' : 'Time out', clockTime(photo.capturedAt), true),
       ('Date', shortDate(photo.capturedAt), false),
       ('Project', c.selectedProject?.name ?? '—', false),
+      if (c.takesWorkPhotos) ('Photos', '${c.workPhotos.length} work photos', false),
       ('Note', note.isEmpty ? '—' : note, false),
       if (!timeIn) ('Total hours', formatMinutes(saved.totalMinutes), true),
     ];

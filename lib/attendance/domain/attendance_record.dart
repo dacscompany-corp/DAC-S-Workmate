@@ -65,13 +65,14 @@ class AttendanceRecord {
     this.totalMinutes,
     this.timeInPhotoPath,
     this.timeOutPhotoPath,
+    this.timeOutExtraPhotoPaths = const [],
     this.pending = false,
   });
 
   /// Only the columns the app renders; location columns are admin-only.
   static const columns = 'id,work_date,status,timein_at,timeout_at,'
       'timein_project_name,timeout_project_name,total_minutes,'
-      'timein_photo_path,timeout_photo_path';
+      'timein_photo_path,timeout_photo_path,timeout_extra_photo_paths';
 
   factory AttendanceRecord.fromRow(Map<String, dynamic> row) => AttendanceRecord(
         id: row['id'] as String,
@@ -84,6 +85,7 @@ class AttendanceRecord {
         totalMinutes: (row['total_minutes'] as num?)?.toInt(),
         timeInPhotoPath: row['timein_photo_path'] as String?,
         timeOutPhotoPath: row['timeout_photo_path'] as String?,
+        timeOutExtraPhotoPaths: [for (final p in (row['timeout_extra_photo_paths'] as List?) ?? const []) p as String],
       );
 
   final String id;
@@ -96,6 +98,9 @@ class AttendanceRecord {
   final int? totalMinutes;
   final String? timeInPhotoPath;
   final String? timeOutPhotoPath;
+
+  /// A WorkMate Time Out's other work photos (0119); the first is [timeOutPhotoPath].
+  final List<String> timeOutExtraPhotoPaths;
 
   /// True while this day is still only on the phone ("will sync").
   final bool pending;
@@ -115,6 +120,7 @@ class AttendanceRecord {
         totalMinutes: totalMinutes,
         timeInPhotoPath: timeInPhotoPath,
         timeOutPhotoPath: timeOutPhotoPath,
+        timeOutExtraPhotoPaths: timeOutExtraPhotoPaths,
         pending: pending ?? this.pending,
       );
 }

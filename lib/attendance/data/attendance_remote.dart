@@ -17,7 +17,9 @@ const _uploadTimeout = Duration(seconds: 60);
 /// The RPC arguments — exactly the live signature (verified 2026-09-30).
 /// p_trusted_at is OMITTED when unknown (the server default says the same).
 /// The device's location verdict is never sent: the server computes its own.
-Map<String, dynamic> rpcParams(SubmissionRequest r, String photoPath) => {
+/// [extraPaths] (0119): a Time Out's other work photos, sent ONLY when there
+/// are some — a row queued by 1029 sends exactly today's arguments.
+Map<String, dynamic> rpcParams(SubmissionRequest r, String photoPath, {List<String> extraPaths = const []}) => {
       'p_project_system': r.projectSystem.wire,
       'p_project_id': r.projectId,
       'p_captured_at': r.capturedAt.toUtc().toIso8601String(),
@@ -31,6 +33,7 @@ Map<String, dynamic> rpcParams(SubmissionRequest r, String photoPath) => {
       'p_is_mock': r.isMock,
       'p_permission_denied': r.permissionDenied,
       if (r.trustedAt != null) 'p_trusted_at': r.trustedAt!.toUtc().toIso8601String(),
+      if (extraPaths.isNotEmpty) 'p_extra_photo_paths': extraPaths,
     };
 
 /// One row of attendance_projects_for_worker(); null for a system this build
@@ -79,19 +82,29 @@ class SupabaseAttendanceRemote implements AttendanceRemote {
     // The RPC files under the CURRENT session: a different signed-in worker must never receive this row.
     final sessionId = _client.auth.currentUser?.id;
     if (sessionId == null || sessionId != workerId) throw StateError('AUTH_REQUIRED');
-    final path = photoPath(workerId: sessionId, workDate: WorkDate.of(r.capturedAt), direction: r.direction, eventId: r.eventId);
+    final workDate = WorkDate.of(r.capturedAt);
+    final path = photoPath(workerId: sessionId, workDate: workDate, direction: r.direction, eventId: r.eventId);
 
     // upsert: a retry re-uploads over the same path instead of failing on "already exists".
-    await _client.storage
-        .from(photoBucket)
-        .upload(path, File(r.photoPath), fileOptions: const FileOptions(upsert: true, contentType: 'image/jpeg'))
-        .timeout(_uploadTimeout);
+    await _upload(path, r.photoPath);
+    // A Time Out's other work photos (0119): fixed paths, so a retry overwrites, never duplicates.
+    final extraPaths = <String>[];
+    for (var i = 0; i < r.extraPhotos.length; i++) {
+      final extra = workPhotoPath(workerId: sessionId, workDate: workDate, eventId: r.eventId, index: i + 2);
+      await _upload(extra, r.extraPhotos[i].path);
+      extraPaths.add(extra);
+    }
 
     final fn = r.direction == TimeDirection.timeIn ? 'attendance_time_in' : 'attendance_time_out';
-    final result = await _client.rpc(fn, params: rpcParams(r, path)).timeout(_rpcTimeout);
+    final result = await _client.rpc(fn, params: rpcParams(r, path, extraPaths: extraPaths)).timeout(_rpcTimeout);
     final row = result is List ? result.first : result;
     return AttendanceRecord.fromRow(Map<String, dynamic>.from(row as Map));
   }
+
+  Future<void> _upload(String path, String localFile) => _client.storage
+      .from(photoBucket)
+      .upload(path, File(localFile), fileOptions: const FileOptions(upsert: true, contentType: 'image/jpeg'))
+      .timeout(_uploadTimeout);
 
   @override
   Future<AttendanceRecord?> today(String workDate) async {

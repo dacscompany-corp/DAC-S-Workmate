@@ -8,6 +8,7 @@ import '../../ui/theme.dart';
 import '../domain/attendance_failure.dart';
 import '../domain/photo_overlay.dart';
 import '../ui/attendance_copy.dart';
+import '../ui/photo_stamp.dart';
 import 'time_flow_screen.dart';
 
 /// Step 2: the photo that proves attendance. In-app capture only — a photo
@@ -31,7 +32,8 @@ class CameraStep extends StatefulWidget {
 class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
   CameraController? _camera;
   List<CameraDescription> _cameras = const [];
-  CameraLensDirection _lens = CameraLensDirection.front;
+  /// Front for the Time In face photo; BACK for Time Out's work photos (0119).
+  late CameraLensDirection _lens = widget.args.workPhotos ? CameraLensDirection.back : CameraLensDirection.front;
 
   /// Null while the first permission prompt is still on screen.
   bool? _granted;
@@ -96,6 +98,9 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
     if (granted && _camera == null) await _open();
   }
 
+  /// Time In's face photo sits on the light screen; Time Out's work photos stay dark.
+  bool get _light => !widget.args.workPhotos;
+
   bool get _canSwitch =>
       _cameras.any((c) => c.lensDirection == CameraLensDirection.front) &&
       _cameras.any((c) => c.lensDirection == CameraLensDirection.back);
@@ -106,8 +111,10 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
     CameraController? controller;
     try {
       if (_cameras.isEmpty) _cameras = await availableCameras();
-      // Front unless the phone has none: a hard-coded front lens left such a phone staring at black.
-      if (!_cameras.any((c) => c.lensDirection == CameraLensDirection.front)) _lens = CameraLensDirection.back;
+      // The wanted lens unless the phone has none: a hard-coded lens left such a phone staring at black.
+      if (!_cameras.any((c) => c.lensDirection == _lens)) {
+        _lens = _lens == CameraLensDirection.front ? CameraLensDirection.back : CameraLensDirection.front;
+      }
       final description = _cameras.firstWhere((c) => c.lensDirection == _lens, orElse: () => _cameras.first);
       controller = CameraController(
         description,
@@ -162,6 +169,8 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     widget.args.onTaken(file.path, at, mirrored);
+    // Time Out: the camera stays open for the next work photo.
+    if (widget.args.workPhotos) setState(() => _capturing = false);
   }
 
   @override
@@ -171,9 +180,9 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
     return Column(children: [
       Expanded(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: _light ? 18 : 14),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(_light ? 28 : 24),
             child: ColoredBox(
               color: const Color(0xFF1E211E),
               child: _granted == false
@@ -186,7 +195,8 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
         ),
       ),
       _ShutterRow(
-        enabled: ready && !_capturing,
+        light: _light,
+        enabled: ready && !_capturing && widget.args.canShoot,
         capturing: _capturing,
         onShoot: _shoot,
         onSwitch: ready && !_capturing && _canSwitch ? _switch : null,
@@ -241,26 +251,16 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
     // The SAME text that gets burned into the file, shown before the shutter,
     // so a wrong project or a wrong phone clock is caught while it costs one tap.
     final (name, stamp) = photoOverlayCaptionLines(widget.args.projectName, _now);
+    final feed = size != null
+        ? FittedBox(
+            fit: BoxFit.cover,
+            // previewSize is landscape; the phone is held upright.
+            child: SizedBox(width: size.height, height: size.width, child: CameraPreview(camera)),
+          )
+        : CameraPreview(camera);
+    if (_light) return _facePreview(feed);
     return Stack(fit: StackFit.expand, children: [
-      if (size != null)
-        FittedBox(
-          fit: BoxFit.cover,
-          // previewSize is landscape; the phone is held upright.
-          child: SizedBox(width: size.height, height: size.width, child: CameraPreview(camera)),
-        )
-      else
-        CameraPreview(camera),
-      const IgnorePointer(
-        child: Center(
-          child: FractionallySizedBox(
-            widthFactor: 0.62,
-            heightFactor: 0.58,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(shape: OvalBorder(side: BorderSide(color: Colors.white70, width: 3))),
-            ),
-          ),
-        ),
-      ),
+      feed,
       Align(
         alignment: Alignment.topCenter,
         child: Container(
@@ -273,72 +273,153 @@ class _CameraStepState extends State<CameraStep> with WidgetsBindingObserver {
           ]),
         ),
       ),
-      const Align(
+      Align(
         alignment: Alignment.bottomCenter,
         child: Padding(
-          padding: EdgeInsets.all(14),
+          padding: const EdgeInsets.all(14),
           child: Text(
-            'Put your face inside the circle',
+            widget.args.workPhotos ? 'Point the camera at your work' : 'Put your face inside the circle',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600, fontSize: 14),
+            style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600, fontSize: 14),
           ),
         ),
       ),
     ]);
   }
+
+  /// Time In: the face oval in the Time In green with the room outside it
+  /// dimmed, the company stamp (logo, project, time) at the top, and the hint
+  /// at the bottom.
+  Widget _facePreview(Widget feed) => Stack(fit: StackFit.expand, children: [
+        feed,
+        const IgnorePointer(child: CustomPaint(painter: _FaceOvalPainter(color: WmColors.green))),
+        Align(
+          alignment: Alignment.topLeft,
+          child: PhotoStamp(projectName: widget.args.projectName, at: _now),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            margin: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.face_outlined, size: 17, color: WmColors.green),
+              SizedBox(width: 8),
+              Text('Put your face inside the oval',
+                  style: TextStyle(color: WmColors.text, fontWeight: FontWeight.w600, fontSize: 13.5)),
+            ]),
+          ),
+        ),
+      ]);
+}
+
+/// Dims everything outside the face oval and rings the oval in [color].
+class _FaceOvalPainter extends CustomPainter {
+  const _FaceOvalPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final oval = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height * 0.47),
+      width: size.width * 0.62,
+      height: size.height * 0.58,
+    );
+    final outside = Path.combine(
+      PathOperation.difference,
+      Path()..addRect(Offset.zero & size),
+      Path()..addOval(oval),
+    );
+    canvas.drawPath(outside, Paint()..color = Colors.black.withValues(alpha: 0.38));
+    canvas.drawOval(
+      oval,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FaceOvalPainter old) => old.color != color;
 }
 
 /// The shutter, with the camera switch beside it. No flash: on the front
 /// camera of the phones this app targets it does nothing.
 class _ShutterRow extends StatelessWidget {
-  const _ShutterRow({required this.enabled, required this.capturing, required this.onShoot, required this.onSwitch});
+  const _ShutterRow({
+    required this.enabled,
+    required this.capturing,
+    required this.onShoot,
+    required this.onSwitch,
+    this.light = false,
+  });
+  final bool light;
   final bool enabled;
   final bool capturing;
   final VoidCallback onShoot;
   final VoidCallback? onSwitch;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const SizedBox(width: 72),
-          Semantics(
-            button: true,
-            label: 'Take photo',
-            child: GestureDetector(
-              key: const Key('shutter'),
-              onTap: enabled ? onShoot : null,
+  Widget build(BuildContext context) {
+    // Light (Time In): a dark ring round a green button. Dark (Time Out): white on white.
+    final ring = light ? WmColors.text : Colors.white;
+    final fill = light ? WmColors.green : Colors.white;
+    final spinner = light ? Colors.white : WmColors.previewBackdrop;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: light ? 20 : 18),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        SizedBox(width: light ? 76 : 72),
+        Semantics(
+          button: true,
+          label: 'Take photo',
+          child: GestureDetector(
+            key: const Key('shutter'),
+            onTap: enabled ? onShoot : null,
+            child: Container(
+              width: light ? 80 : 76,
+              height: light ? 80 : 76,
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: ring.withValues(alpha: enabled ? (light ? 1 : 0.85) : 0.3), width: light ? 3 : 4),
+              ),
               child: Container(
-                width: 76,
-                height: 76,
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: enabled ? 0.85 : 0.3), width: 4),
-                ),
-                child: Container(
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: enabled ? 1 : 0.3)),
-                  child: capturing
-                      ? const Padding(
-                          padding: EdgeInsets.all(18),
-                          child: CircularProgressIndicator(strokeWidth: 3, color: WmColors.previewBackdrop),
-                        )
-                      : null,
-                ),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: fill.withValues(alpha: enabled ? 1 : 0.3)),
+                child: capturing
+                    ? Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: CircularProgressIndicator(strokeWidth: 3, color: spinner),
+                      )
+                    : null,
               ),
             ),
           ),
-          const SizedBox(width: 24),
-          SizedBox(
-            width: 48,
-            child: onSwitch == null
-                ? null
-                : IconButton(
-                    tooltip: 'Switch camera',
-                    onPressed: onSwitch,
-                    icon: const Icon(Icons.cameraswitch, color: Colors.white),
-                  ),
-          ),
-        ]),
-      );
+        ),
+        const SizedBox(width: 24),
+        SizedBox(
+          width: 52,
+          height: 52,
+          child: onSwitch == null
+              ? null
+              : light
+                  ? IconButton.outlined(
+                      tooltip: 'Switch camera',
+                      onPressed: onSwitch,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: WmColors.border),
+                      ),
+                      icon: const Icon(Icons.cameraswitch_outlined, color: WmColors.text),
+                    )
+                  : IconButton(
+                      tooltip: 'Switch camera',
+                      onPressed: onSwitch,
+                      icon: const Icon(Icons.cameraswitch, color: Colors.white),
+                    ),
+        ),
+      ]),
+    );
+  }
 }

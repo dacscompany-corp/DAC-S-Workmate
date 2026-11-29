@@ -84,9 +84,94 @@ class DaySheet extends StatelessWidget {
             ),
           ),
         ])),
+        // A WorkMate Time Out's other work photos (0119), under the day.
+        if (record.timeOutExtraPhotoPaths.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          const Text('More work photos', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: WmColors.text)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (var i = 0; i < record.timeOutExtraPhotoPaths.length; i++)
+              _WorkPhotoTile(
+                keyName: 'day-work-photo-$i',
+                path: record.timeOutExtraPhotoPaths[i],
+                caption: 'Time Out · work photo ${i + 2}',
+                heading: heading,
+                photoUrl: photoUrl,
+              ),
+          ]),
+        ],
       ],
     );
   }
+}
+
+/// One extra work photo as a small tile; a tap opens it full screen. Its link
+/// is asked for when the day opens, like the cards above.
+class _WorkPhotoTile extends StatefulWidget {
+  const _WorkPhotoTile({
+    required this.keyName,
+    required this.path,
+    required this.caption,
+    required this.heading,
+    required this.photoUrl,
+  });
+
+  final String keyName;
+  final String path;
+  final String caption;
+  final String heading;
+  final PhotoUrl photoUrl;
+
+  @override
+  State<_WorkPhotoTile> createState() => _WorkPhotoTileState();
+}
+
+class _WorkPhotoTileState extends State<_WorkPhotoTile> {
+  late final Future<String?> _url = widget.photoUrl(widget.path);
+
+  static const _gap = ColoredBox(
+    color: WmColors.canvas,
+    child: Center(child: Icon(Icons.photo_outlined, size: 22, color: WmColors.textFaint)),
+  );
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: 76,
+          height: 76,
+          child: FutureBuilder<String?>(
+            future: _url,
+            builder: (context, snapshot) {
+              final url = snapshot.data;
+              if (url == null) return _gap;
+              return Semantics(
+                button: true,
+                label: '${widget.caption}, open full screen',
+                excludeSemantics: true,
+                child: Stack(fit: StackFit.expand, children: [
+                  Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    cacheWidth: 300,
+                    loadingBuilder: (_, child, progress) => progress == null ? child : _gap,
+                    errorBuilder: (_, _, _) => _gap,
+                  ),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      key: Key(widget.keyName),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => PhotoViewer(image: NetworkImage(url), heading: widget.heading, caption: widget.caption),
+                      )),
+                    ),
+                  ),
+                ]),
+              );
+            },
+          ),
+        ),
+      );
 }
 
 class _PhotoCard extends StatefulWidget {

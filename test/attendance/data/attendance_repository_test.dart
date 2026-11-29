@@ -9,6 +9,7 @@ import 'package:workmate/attendance/data/submission_request.dart';
 import 'package:workmate/attendance/device/device_bridge.dart';
 import 'package:workmate/attendance/domain/attendance_record.dart';
 import 'package:workmate/attendance/domain/location_verification.dart';
+import 'package:workmate/attendance/domain/photo_overlay.dart';
 import 'package:workmate/attendance/domain/work_date.dart';
 import 'package:workmate/attendance/sync/upload_scheduler.dart';
 
@@ -16,6 +17,13 @@ class FakeDevice implements DeviceBridge {
   bool online = false;
   String? lastCaption;
   bool? lastMirror;
+  final captions = <String>[];
+  final targets = <String>[];
+  final mirrors = <bool>[];
+
+  /// Fails the Nth preparePhoto call (1-based), once, as a cheap phone's decoder can.
+  int? failOnCall;
+  int calls = 0;
   @override
   Future<DeviceClockReading> clock() async => const DeviceClockReading(uptimeMillis: 0, bootCount: null);
   @override
@@ -24,8 +32,13 @@ class FakeDevice implements DeviceBridge {
   Future<DeviceFix> currentFix() async => const DeviceFix();
   @override
   Future<String> preparePhoto({required String source, required String target, required String caption, bool mirror = false}) async {
+    calls++;
+    if (calls == failOnCall) throw const FileSystemException('decode failed');
     lastCaption = caption;
     lastMirror = mirror;
+    captions.add(caption);
+    targets.add(target);
+    mirrors.add(mirror);
     await File(source).copy(target);
     await File(source).delete();
     return target;
@@ -282,6 +295,72 @@ void main() {
     await repo.dismissRefused('e1');
     expect(await db.pendingById('e1'), isNull);
     expect(File(photo).existsSync(), isFalse);
+  });
+
+  Future<SubmissionRequest> workTimeOut() async {
+    final main = File('${tmp.path}/raw-1.jpg')..writeAsBytesSync([1]);
+    final second = File('${tmp.path}/raw-2.jpg')..writeAsBytesSync([2]);
+    final third = File('${tmp.path}/raw-3.jpg')..writeAsBytesSync([3]);
+    return SubmissionRequest(
+      direction: TimeDirection.timeOut,
+      projectSystem: ProjectSystem.pc,
+      projectId: 'p1',
+      capturedAt: DateTime.parse('2026-08-19T09:32:00Z'),
+      trustedAt: null,
+      photoPath: main.path,
+      photoTakenAt: DateTime.parse('2026-08-19T09:30:00Z'),
+      extraPhotos: [
+        WorkPhoto(path: second.path, takenAt: DateTime.parse('2026-08-19T09:31:00Z')),
+        WorkPhoto(path: third.path, takenAt: DateTime.parse('2026-08-19T09:32:00Z'), mirrored: true),
+      ],
+      description: 'Laid hollow blocks, 2F wall',
+      eventId: 'e1',
+    );
+  }
+
+  test('each work photo is prepared with its own time, and queued in order (0119)', () async {
+    await repo.submit(await workTimeOut());
+    final sep = Platform.pathSeparator;
+    expect(device.targets, ['${tmp.path}${sep}e1.jpg', '${tmp.path}${sep}e1-2.jpg', '${tmp.path}${sep}e1-3.jpg']);
+    expect(device.captions, [
+      photoOverlayCaption('ABC Building Project', DateTime.parse('2026-08-19T09:30:00Z')),
+      photoOverlayCaption('ABC Building Project', DateTime.parse('2026-08-19T09:31:00Z')),
+      photoOverlayCaption('ABC Building Project', DateTime.parse('2026-08-19T09:32:00Z')),
+    ]);
+    expect(device.mirrors, [false, false, true]);
+    final row = (await db.sendable('w1')).single;
+    expect(row.photoLocalPath, device.targets[0]);
+    expect(row.extraPhotoLocalPaths, [device.targets[1], device.targets[2]]);
+    expect(row.capturedAt, DateTime.parse('2026-08-19T09:32:00Z'));
+  });
+
+  test('a Time In with no extras is prepared once, captioned at its shutter, as before', () async {
+    await repo.submit(await request(TimeDirection.timeIn, '2026-08-18T23:45:00Z'));
+    expect(device.captions, [photoOverlayCaption('ABC Building Project', DateTime.parse('2026-08-18T23:45:00Z'))]);
+    expect((await db.sendable('w1')).single.extraPhotoLocalPaths, isEmpty);
+  });
+
+  test('a photo that fails to prepare can be retried: the ones already prepared are reused (0119)', () async {
+    final r = await workTimeOut();
+    device.failOnCall = 3; // the 2nd extra photo
+    await expectLater(repo.submit(r), throwsA(isA<FileSystemException>()));
+    expect(await db.sendable('w1'), isEmpty);
+    // The SAME request again: the raw files of photos 1 and 2 are gone (the
+    // preparer deletes them), but their prepared copies are there to reuse.
+    await repo.submit(r);
+    final row = (await db.sendable('w1')).single;
+    expect(row.allPhotoLocalPaths.length, 3);
+    expect(row.allPhotoLocalPaths.every((p) => File(p).existsSync()), isTrue);
+  });
+
+  test('dismissing a refused Time Out deletes every work photo (0119)', () async {
+    await repo.submit(await workTimeOut());
+    final photos = (await db.sendable('w1')).single.allPhotoLocalPaths;
+    expect(photos.length, 3);
+    expect(photos.every((p) => File(p).existsSync()), isTrue);
+    await db.markFailed('e1', 'workProofRefused');
+    await repo.dismissRefused('e1');
+    expect(photos.any((p) => File(p).existsSync()), isFalse);
   });
 
   test('a row still owed to the server cannot be dismissed', () async {

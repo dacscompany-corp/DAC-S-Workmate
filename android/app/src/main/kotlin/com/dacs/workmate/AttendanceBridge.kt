@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
@@ -18,10 +20,14 @@ import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import io.flutter.FlutterInjector
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
+
+/** The company mark stamped on attendance photos; the same file the camera screen shows. */
+private const val COMPANY_LOGO_ASSET = "assets/brand/dacs_logo_mark.png"
 
 /** Wait at most this long for a fix: no fix flags the record, it never refuses it. */
 private const val FIX_TIMEOUT_MS = 15_000L
@@ -37,6 +43,22 @@ class AttendanceBridge(private val context: Context) : MethodChannel.MethodCallH
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+
+    /** Loaded once, on the io thread. Null if the asset cannot be read: the photo is filed without it. */
+    @Volatile private var logoCache: Bitmap? = null
+    @Volatile private var logoTried = false
+
+    private fun companyLogo(): Bitmap? {
+        if (logoTried) return logoCache
+        logoTried = true
+        logoCache = try {
+            val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(COMPANY_LOGO_ASSET)
+            context.assets.open(key).use { BitmapFactory.decodeStream(it) }
+        } catch (t: Throwable) {
+            null
+        }
+        return logoCache
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
@@ -54,7 +76,8 @@ class AttendanceBridge(private val context: Context) : MethodChannel.MethodCallH
                 }
                 io.execute {
                     try {
-                        PhotoPreparer.prepare(File(source), File(target), caption, mirror)
+                        val logo = if (caption.isNotEmpty()) companyLogo() else null
+                        PhotoPreparer.prepare(File(source), File(target), caption, mirror, logo)
                         main.post { result.success(target) }
                     } catch (e: Throwable) {
                         // Includes OutOfMemoryError: Dart must always be answered.

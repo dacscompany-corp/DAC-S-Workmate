@@ -69,3 +69,13 @@ String photoPath({
   required String eventId,
 }) =>
     '$workerId/$workDate/${direction.slug}-$eventId.jpg';
+
+/// A Time Out's 2nd, 3rd… work photo (0119): numbered after the main one,
+/// which keeps [photoPath]. The server refuses any path outside the worker's folder.
+String workPhotoPath({
+  required String workerId,
+  required WorkDate workDate,
+  required String eventId,
+  required int index,
+}) =>
+    '$workerId/$workDate/${TimeDirection.timeOut.slug}-$eventId-$index.jpg';

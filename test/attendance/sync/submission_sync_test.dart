@@ -146,6 +146,49 @@ void main() {
     expect(sync.settled, 2);
   });
 
+  // A Time Out with two extra work photos (0119). Returns every photo path, main first.
+  Future<List<String>> queueWork(String eventId, {bool writeLast = true}) async {
+    final paths = ['${tmp.path}/$eventId.jpg', '${tmp.path}/$eventId-2.jpg', '${tmp.path}/$eventId-3.jpg'];
+    for (var i = 0; i < paths.length; i++) {
+      if (i < 2 || writeLast) File(paths[i]).writeAsBytesSync([i]);
+    }
+    await db.insertPending(PendingSubmission.fromRequest(
+      SubmissionRequest(
+          direction: TimeDirection.timeOut, projectSystem: ProjectSystem.pc, projectId: 'p1',
+          capturedAt: DateTime.parse('2026-08-19T09:30:00Z'), trustedAt: null, photoPath: paths[0],
+          extraPhotos: [
+            WorkPhoto(path: paths[1], takenAt: DateTime.parse('2026-08-19T09:29:00Z')),
+            WorkPhoto(path: paths[2], takenAt: DateTime.parse('2026-08-19T09:30:00Z')),
+          ],
+          description: 'Laid hollow blocks, 2F wall', eventId: eventId),
+      workerId: 'w1',
+      projectName: 'ABC',
+      createdAt: DateTime.parse('2026-08-19T09:31:00Z'),
+    ));
+    return paths;
+  }
+
+  test('a missing extra work photo marks the row PHOTO_MISSING and sends nothing (0119)', () async {
+    await queueWork('e1', writeLast: false);
+    expect(await sync.drain('w1'), SyncResult.done);
+    expect(remote.sent, isEmpty);
+    expect((await db.failed('w1')).single.lastError, 'PHOTO_MISSING');
+  });
+
+  test('after a Time Out is recorded, every work photo file is deleted (0119)', () async {
+    final paths = await queueWork('e1');
+    expect(await sync.drain('w1'), SyncResult.done);
+    expect(remote.sent, ['OUT:e1']);
+    expect(paths.any((p) => File(p).existsSync()), isFalse);
+  });
+
+  test('no signal keeps every work photo file for the retry (0119)', () async {
+    final paths = await queueWork('e1');
+    remote.failures['e1'] = const SocketException('down');
+    expect(await sync.drain('w1'), SyncResult.retry);
+    expect(paths.every((p) => File(p).existsSync()), isTrue);
+  });
+
   test('a drain stopped by no signal settled nothing', () async {
     await queue('e1', TimeDirection.timeIn, '2026-08-18T23:45:00Z');
     remote.failures['e1'] = const SocketException('down');

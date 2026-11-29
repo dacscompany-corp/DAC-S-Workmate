@@ -18,15 +18,19 @@ void main() {
   late int cancelled;
   late FlowExit? cancelledWith;
   late List<SettingsRoute> routes;
+  CameraStepArgs? lastArgs;
 
-  Widget fakeCamera(BuildContext context, CameraStepArgs a) => Column(children: [
-        Text('camera for ${a.projectName}', style: const TextStyle(color: Colors.white)),
-        ElevatedButton(
-          onPressed: () => a.onTaken('/nope/raw.jpg', DateTime.parse('2026-08-18T23:45:00Z'), false),
-          child: const Text('FAKE SHUTTER'),
-        ),
-        TextButton(onPressed: a.onGiveUp, child: const Text('GIVE UP')),
-      ]);
+  Widget fakeCamera(BuildContext context, CameraStepArgs a) {
+    lastArgs = a;
+    return Column(children: [
+      Text('camera for ${a.projectName}', style: const TextStyle(color: Colors.white)),
+      ElevatedButton(
+        onPressed: a.canShoot ? () => a.onTaken('/nope/raw.jpg', DateTime.parse('2026-08-18T23:45:00Z'), false) : null,
+        child: const Text('FAKE SHUTTER'),
+      ),
+      TextButton(onPressed: a.onGiveUp, child: const Text('GIVE UP')),
+    ]);
+  }
 
   Future<TimeFlowController> open(WidgetTester tester, {TimeDirection d = TimeDirection.timeIn}) async {
     useTallPhone(tester);
@@ -117,18 +121,132 @@ void main() {
     expect(finished, 1);
   });
 
+  Future<void> toWorkPhotos(WidgetTester tester) async {
+    await tester.tap(find.text(abc.name));
+    await tester.pump();
+    await tester.tap(find.text('NEXT · TAKE PHOTO'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> shoot(WidgetTester tester, int times) async {
+    for (var i = 0; i < times; i++) {
+      await tester.tap(find.text('FAKE SHUTTER'));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  FilledButton button(WidgetTester tester, String key) => tester.widget<FilledButton>(find.byKey(Key(key)));
+
+  Future<void> toTimeOutNote(WidgetTester tester) async {
+    await toWorkPhotos(tester);
+    await shoot(tester, 3);
+    await tester.tap(find.byKey(const Key('work-photos-next')));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('Time Out says so on every screen', (tester) async {
     attendance.savedMinutes = 585;
     await open(tester, d: TimeDirection.timeOut);
     expect(find.text('TIME OUT'), findsOneWidget);
-    await toDescribe(tester);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    await toTimeOutNote(tester);
     expect(find.text('SUBMIT TIME OUT'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('note')), 'Laid hollow blocks, 2F');
+    await tester.pump();
     await submit(tester);
     expect(find.text('Day complete!'), findsOneWidget);
     expect(find.text('Your Time Out has been recorded'), findsOneWidget);
     expect(find.text('Total hours'), findsOneWidget);
     expect(find.text('9h 45m'), findsOneWidget);
     expect(find.text('Thank you. See you tomorrow.'), findsOneWidget);
+  });
+
+  testWidgets('Time Out asks for work photos, not a face (0119)', (tester) async {
+    await open(tester, d: TimeDirection.timeOut);
+    await toWorkPhotos(tester);
+    expect(find.text('Take photos of your work'), findsOneWidget);
+    expect(find.text('At least 3 photos'), findsOneWidget);
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(lastArgs!.workPhotos, isTrue);
+    expect(find.text('0 of 3 taken — take 3 more'), findsOneWidget);
+    await shoot(tester, 1);
+    expect(find.text('1 of 3 taken — take 2 more'), findsOneWidget);
+    expect(find.text('Is this photo clear?'), findsNothing);
+    expect(button(tester, 'work-photos-next').onPressed, isNull);
+    await shoot(tester, 2);
+    expect(find.text('3 photos taken'), findsOneWidget);
+    expect(button(tester, 'work-photos-next').onPressed, isNotNull);
+  });
+
+  testWidgets('at 6 photos the shutter stops (0119)', (tester) async {
+    await open(tester, d: TimeDirection.timeOut);
+    await toWorkPhotos(tester);
+    await shoot(tester, 6);
+    expect(find.text('6 photos taken · Maximum 6 photos'), findsOneWidget);
+    expect(lastArgs!.canShoot, isFalse);
+  });
+
+  testWidgets('tapping a photo opens it large and DELETE PHOTO removes it (0119)', (tester) async {
+    await open(tester, d: TimeDirection.timeOut);
+    await toWorkPhotos(tester);
+    await shoot(tester, 3);
+    await tester.tap(find.byKey(const Key('work-photo-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DELETE PHOTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('DELETE PHOTO'), findsNothing);
+    expect(find.text('2 of 3 taken — take 1 more'), findsOneWidget);
+    expect(button(tester, 'work-photos-next').onPressed, isNull);
+  });
+
+  testWidgets('the Time Out note is required and has no chips (0119)', (tester) async {
+    await open(tester, d: TimeDirection.timeOut);
+    await toTimeOutNote(tester);
+    expect(find.text('What did you do today?'), findsOneWidget);
+    expect(find.text('Required — explain the work you did'), findsOneWidget);
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(find.text('3 work photos'), findsOneWidget);
+    expect(find.text('Masonry'), findsNothing);
+    expect(button(tester, 'submit').onPressed, isNull);
+    expect(find.text('15 more characters needed'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('note')), 'Laid blocks');
+    await tester.pump();
+    expect(find.text('4 more characters needed'), findsOneWidget);
+    expect(button(tester, 'submit').onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('note')), 'Laid hollow blocks, 2F');
+    await tester.pump();
+    expect(find.textContaining('more characters needed'), findsNothing);
+    expect(button(tester, 'submit').onPressed, isNotNull);
+  });
+
+  testWidgets('Time Out confirmation lists the photos (0119)', (tester) async {
+    attendance.savedMinutes = 585;
+    await open(tester, d: TimeDirection.timeOut);
+    await toTimeOutNote(tester);
+    await tester.enterText(find.byKey(const Key('note')), 'Laid hollow blocks, 2F');
+    await tester.pump();
+    await submit(tester);
+    expect(find.text('Day complete!'), findsOneWidget);
+    expect(find.text('Photos'), findsOneWidget);
+    expect(find.text('3 work photos'), findsOneWidget);
+    expect(find.text('Total hours'), findsOneWidget);
+    final sent = attendance.submitted.single;
+    expect(sent.extraPhotos.length, 2);
+    expect(sent.description, 'Laid hollow blocks, 2F');
+  });
+
+  testWidgets('Time In keeps its face photo, chips and an optional note', (tester) async {
+    await open(tester);
+    await toWorkPhotos(tester);
+    expect(find.text('Step 2 of 4'), findsOneWidget);
+    expect(lastArgs!.workPhotos, isFalse);
+    await tester.tap(find.text('FAKE SHUTTER'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YES, USE THIS PHOTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Optional — you can skip this'), findsOneWidget);
+    expect(find.text('Masonry'), findsOneWidget);
+    expect(button(tester, 'submit').onPressed, isNotNull);
   });
 
   testWidgets('a refusal is shown in both languages and the photo is kept', (tester) async {

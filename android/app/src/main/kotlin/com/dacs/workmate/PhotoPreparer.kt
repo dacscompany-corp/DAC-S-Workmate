@@ -4,10 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Shader
+import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
@@ -23,15 +22,20 @@ private const val JPEG_QUALITY = 80
  */
 object PhotoPreparer {
 
-    fun prepare(source: File, target: File, caption: String, mirror: Boolean = false) {
+    /**
+     * [logo] is the company mark, stamped top-left on every CAPTIONED photo
+     * (attendance only). Null (asset missing) files the photo without it:
+     * a logo never stops an attendance record.
+     */
+    fun prepare(source: File, target: File, caption: String, mirror: Boolean = false, logo: Bitmap? = null) {
         val decoded = decodeUpright(source)
         // The front camera is filed AS PREVIEWED (mirrored), as DACS Attendance
         // files it: the worker approves the mirror image, so the record matches it.
         val upright = if (mirror) mirrored(decoded) else decoded
         val scaled = scaleToBudget(upright)
         if (scaled !== upright) upright.recycle()
-        // An empty caption (a request photo, 1a-3) leaves the image clean: no band.
-        if (caption.isNotEmpty()) drawCaption(scaled, caption)
+        // An empty caption (a request photo, 1a-3) leaves the image clean: no band, no logo.
+        if (caption.isNotEmpty()) drawStamp(scaled, caption, logo)
         target.parentFile?.mkdirs()
         try {
             target.outputStream().use { out ->
@@ -90,34 +94,70 @@ object PhotoPreparer {
         return Bitmap.createScaledBitmap(bitmap, (bitmap.width * factor).toInt(), (bitmap.height * factor).toInt(), true)
     }
 
-    /** Bottom gradient + monospaced bold text, shrunk until the WHOLE caption fits. */
-    private fun drawCaption(bitmap: Bitmap, caption: String) {
+    /**
+     * The stamp card, top-left — the same card the camera and "Is this photo
+     * clear?" show: [logo] | project / date · time, dark text on white. The
+     * text shrinks until the WHOLE card fits across the photo (the time must
+     * never be lost off the edge). No logo: the same card without it.
+     */
+    private fun drawStamp(bitmap: Bitmap, caption: String, logo: Bitmap?) {
         val canvas = Canvas(bitmap)
-        val bandHeight = bitmap.height * 0.14f
-        val top = bitmap.height - bandHeight
-        canvas.drawRect(
-            0f, top, bitmap.width.toFloat(), bitmap.height.toFloat(),
-            Paint().apply {
-                shader = LinearGradient(
-                    0f, top, 0f, bitmap.height.toFloat(),
-                    Color.TRANSPARENT, Color.argb(190, 0, 0, 0), Shader.TileMode.CLAMP
-                )
-            }
-        )
-        val margin = bitmap.width * 0.04f
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            setShadowLayer(bitmap.width * 0.006f, 0f, 0f, Color.BLACK)
+        val short = minOf(bitmap.width, bitmap.height).toFloat()
+        val margin = short * 0.035f
+        val pad = short * 0.024f
+        val gap = short * 0.022f
+        val divider = maxOf(2f, short * 0.0015f)
+        val logoHeight = if (logo != null) short * 0.08f else 0f
+        val logoWidth = if (logo != null) logoHeight * logo.width / logo.height else 0f
+        val logoBlock = if (logo != null) logoWidth + gap * 2 + divider else 0f
+
+        val (name, stamp) = splitCaption(caption)
+        val stampRatio = 0.82f
+        val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(27, 27, 25)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        text.textSize = fitTextSize(
-            preferred = bitmap.width * 0.038f,
-            maxWidth = bitmap.width - margin * 2,
-            measure = { size ->
-                text.textSize = size
-                text.measureText(caption)
-            }
+        val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(74, 74, 80)
+            typeface = Typeface.MONOSPACE
+        }
+        fun textWidth(size: Float): Float {
+            namePaint.textSize = size
+            stampPaint.textSize = size * stampRatio
+            return maxOf(namePaint.measureText(name), if (stamp.isEmpty()) 0f else stampPaint.measureText(stamp))
+        }
+        val nameSize = fitTextSize(
+            preferred = short * 0.04f,
+            maxWidth = bitmap.width - margin * 2 - pad * 2 - logoBlock,
+            measure = ::textWidth
         )
-        canvas.drawText(caption, margin, bitmap.height - bandHeight * 0.32f, text)
+        val textW = textWidth(nameSize)
+        val lineGap = nameSize * 0.18f
+        val textH = nameSize + if (stamp.isEmpty()) 0f else lineGap + nameSize * stampRatio
+        val contentH = maxOf(logoHeight, textH)
+
+        val card = RectF(margin, margin, margin + pad * 2 + logoBlock + textW, margin + pad * 2 + contentH)
+        canvas.drawRoundRect(card, pad * 1.1f, pad * 1.1f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+
+        var x = card.left + pad
+        val midY = card.top + pad + contentH / 2
+        if (logo != null) {
+            val dest = RectF(x, midY - logoHeight / 2, x + logoWidth, midY + logoHeight / 2)
+            canvas.drawBitmap(logo, null, dest, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            x += logoWidth + gap
+            canvas.drawRect(
+                x, midY - logoHeight / 2, x + divider, midY + logoHeight / 2,
+                Paint().apply { color = Color.rgb(230, 231, 225) }
+            )
+            x += divider + gap
+        }
+        // Baselines from each font's own ascent, so the lines sit centred on the logo.
+        val top = midY - textH / 2
+        namePaint.textSize = nameSize
+        canvas.drawText(name, x, top - namePaint.fontMetrics.ascent, namePaint)
+        if (stamp.isNotEmpty()) {
+            stampPaint.textSize = nameSize * stampRatio
+            canvas.drawText(stamp, x, top + nameSize + lineGap - stampPaint.fontMetrics.ascent, stampPaint)
+        }
     }
 }

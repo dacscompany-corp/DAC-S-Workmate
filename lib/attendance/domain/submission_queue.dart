@@ -64,6 +64,8 @@ QueueOutcome outcomeFor(AttendanceFailure failure) => switch (failure) {
       AttendanceFailure.projectUnavailable ||
       AttendanceFailure.noOwnerAssigned ||
       AttendanceFailure.accountInactive ||
-      AttendanceFailure.notAWorker =>
+      AttendanceFailure.notAWorker ||
+      // 0119: the same photos and note would earn the same refusal.
+      AttendanceFailure.workProofRefused =>
         QueueOutcome.failPermanently,
     };

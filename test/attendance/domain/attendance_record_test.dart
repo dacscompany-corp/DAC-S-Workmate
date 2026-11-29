@@ -43,6 +43,19 @@ void main() {
     expect(r.pending, isFalse);
   });
 
+  test("a Time Out's extra work photos are read, kept by copyWith, and default to none (0119)", () {
+    Map<String, dynamic> row(Object? extras) => {
+          'id': 'r1', 'work_date': '2026-08-19', 'status': 'complete',
+          'timeout_photo_path': 'w/2026-08-19/out-e.jpg', 'timeout_extra_photo_paths': extras,
+        };
+    final r = AttendanceRecord.fromRow(row(['w/2026-08-19/out-e-2.jpg', 'w/2026-08-19/out-e-3.jpg']));
+    expect(r.timeOutExtraPhotoPaths, ['w/2026-08-19/out-e-2.jpg', 'w/2026-08-19/out-e-3.jpg']);
+    expect(r.copyWith(pending: true).timeOutExtraPhotoPaths, r.timeOutExtraPhotoPaths);
+    expect(AttendanceRecord.fromRow(row(null)).timeOutExtraPhotoPaths, isEmpty);
+    expect(AttendanceRecord.fromRow({'id': 'r1', 'work_date': '2026-08-19', 'status': 'complete'}).timeOutExtraPhotoPaths, isEmpty);
+    expect(AttendanceRecord.columns, contains('timeout_extra_photo_paths'));
+  });
+
   test('only a working day offers Time Out; a closed day offers nothing', () {
     AttendanceRecord r(AttendanceStatus s) => AttendanceRecord(id: 'r', workDate: '2026-08-19', status: s);
     expect(r(AttendanceStatus.working).nextAction, TimeDirection.timeOut);

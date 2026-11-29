@@ -1,7 +1,7 @@
 name: workmate
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.18.2+1029
+version: 0.19.3+1033
 
 environment:
   sdk: ^3.10.8
@@ -40,6 +40,7 @@ flutter:
 
   assets:
     - assets/icon/workmate-icon-512.png
+    - assets/brand/dacs_logo_mark.png
 
   fonts:
     - family: Barlow

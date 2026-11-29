@@ -47,6 +47,13 @@ void main() {
     );
   });
 
+  test('the 2nd, 3rd… work photo of a Time Out is numbered after the main one (0119)', () {
+    expect(
+      workPhotoPath(workerId: 'w', workDate: WorkDate.of(DateTime.parse('2026-08-19T09:30:00Z')), eventId: 'e', index: 2),
+      'w/2026-08-19/out-e-2.jpg',
+    );
+  });
+
   test('direction wire values round-trip', () {
     expect(TimeDirection.parse('IN'), TimeDirection.timeIn);
     expect(TimeDirection.parse('OUT'), TimeDirection.timeOut);

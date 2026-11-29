@@ -24,6 +24,10 @@ enum AttendanceFailure {
   locationDisabled,
   projectGeofenceUnavailable,
   appUpdateRequired,
+
+  /// 0119: the server refused a Time Out's work photos or note. The app checks
+  /// the same rules before SUBMIT, so this means something is broken.
+  workProofRefused,
   sessionExpired,
   noConnection,
   unexpected;
@@ -50,6 +54,10 @@ enum AttendanceFailure {
     'LOCATION_DISABLED': locationDisabled,
     'PROJECT_GEOFENCE_UNAVAILABLE': projectGeofenceUnavailable,
     'APP_UPDATE_REQUIRED': appUpdateRequired,
+    'WORK_PHOTOS_REQUIRED': workProofRefused,
+    'WORK_PHOTOS_TOO_MANY': workProofRefused,
+    'WORK_PHOTO_PATH_INVALID': workProofRefused,
+    'WORK_NOTE_REQUIRED': workProofRefused,
   };
 
   static AttendanceFailure of(Object error) {

@@ -42,6 +42,17 @@ void main() {
     expect(p['p_description'], isNull);
   });
 
+  test("no extras: the RPC arguments are exactly today's, so a 1029-queued Time Out sends as before (0119)", () {
+    expect(rpcParams(req(), 'x').containsKey('p_extra_photo_paths'), isFalse);
+    expect(rpcParams(req(), 'x', extraPaths: const []).containsKey('p_extra_photo_paths'), isFalse);
+  });
+
+  test('extra work photos are sent in order (0119)', () {
+    final p = rpcParams(req(), 'w/2026-08-19/out-e.jpg', extraPaths: ['w/2026-08-19/out-e-2.jpg', 'w/2026-08-19/out-e-3.jpg']);
+    expect(p['p_extra_photo_paths'], ['w/2026-08-19/out-e-2.jpg', 'w/2026-08-19/out-e-3.jpg']);
+    expect(p['p_photo_path'], 'w/2026-08-19/out-e.jpg');
+  });
+
   test('the location verdict is never uploaded (the server computes its own)', () {
     expect(rpcParams(req(), 'x').values, isNot(contains('verified')));
   });
