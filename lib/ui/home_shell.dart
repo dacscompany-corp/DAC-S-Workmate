@@ -19,6 +19,7 @@ import '../auth/worker_profile.dart';
 import '../home/needs_you.dart';
 import '../home/needs_you_card.dart';
 import '../home/shortcut_row.dart';
+import '../home/team_scopes_row.dart';
 import '../home/sync_badge.dart';
 import '../home/sync_summary.dart';
 import '../profile/account_services.dart';
@@ -30,6 +31,9 @@ import '../requests/list/request_openers.dart';
 import '../requests/list/requests_controller.dart';
 import '../requests/list/requests_screen.dart';
 import '../requests/requests_services.dart';
+import '../scopes/data/scopes_remote.dart';
+import '../scopes/ui/team_scopes_controller.dart';
+import '../scopes/ui/team_scopes_sheet.dart';
 import '../tools/data/tool_submitter.dart';
 import '../tools/tools_services.dart';
 import '../tools/ui/tools_controller.dart';
@@ -42,6 +46,7 @@ import '../workplan/ui/notes_sheet.dart';
 import '../workplan/ui/proposals_screen.dart';
 import '../workplan/ui/task_openers.dart';
 import '../workplan/workplan_services.dart';
+import 'theme.dart';
 import 'wm_nav_bar.dart';
 
 enum _Tab { home, work, requests, history, profile }
@@ -64,6 +69,7 @@ class HomeShell extends StatefulWidget {
     this.workPlan,
     this.tools,
     this.agreements,
+    this.scopes,
     this.requestsFailedToStart = false,
     this.workPlanFailedToStart = false,
   });
@@ -89,6 +95,9 @@ class HomeShell extends StatefulWidget {
   /// Linked Labor (0113); null shows no My agreements card.
   final AgreementsServices? agreements;
 
+  /// Work Readiness on the phone (0126); null shows no Team scopes row.
+  final ScopesRemote? scopes;
+
   /// The phone could not open Requests' storage when the app started
   /// (main.dart): there is no Requests tab, and what it holds cannot be
   /// counted — so Home's badge stays hidden and Home never says "all caught
@@ -112,6 +121,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   RequestsController? _requests;
   MyWorkController? _work;
   ToolsController? _tools;
+  TeamScopesController? _teamScopes;
   AgreementsController? _agreements;
   ToolSubmitter? _toolSubmitter;
   PasswordPrompt? _prompt;
@@ -143,6 +153,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       final submitter = _toolSubmitter = ToolSubmitter(remote: t.remote, store: t.store);
       unawaited(submitter.load(widget.worker.id).then((_) => submitter.checkAll()));
     }
+    final sc = widget.scopes;
+    if (sc != null && _isLeader) _teamScopes = TeamScopesController(sc)..refresh();
     _agreements = _newAgreements();
     final p = widget.account.passwordPrompt;
     if (p != null) {
@@ -227,6 +239,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _requests?.refresh();
     _work?.refresh();
     _tools?.refresh();
+    _teamScopes?.refresh();
     // Something just reached the server: signal is back, so ask again.
     _prompt?.check();
   }
@@ -267,6 +280,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _requests?.dispose();
     _work?.dispose();
     _tools?.dispose();
+    _teamScopes?.dispose();
     _toolSubmitter?.dispose();
     _agreements?.dispose();
     _prompt?.removeListener(_maybePrompt);
@@ -412,7 +426,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final work = _work;
     final requests = _requests;
     final submitter = _toolSubmitter;
-    final sources = <Listenable>[?work, ?requests, ?submitter, ?_tools, ?_agreements];
+    final sources = <Listenable>[?work, ?requests, ?submitter, ?_tools, ?_agreements, ?_teamScopes];
     if (sources.isEmpty) return null;
     return ListenableBuilder(
       listenable: Listenable.merge(sources),
@@ -434,6 +448,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               onOpen: _openNeed,
             ),
           if (delivery != null) NextDeliveryLine(iso: delivery),
+          if (_teamScopes case final ts? when ts.visible)
+            TeamScopesRow(
+              status: ts.status,
+              statusColor: ts.needsSignal ? WmColors.textMuted : (ts.hasHold ? WmColors.brown : WmColors.green),
+              onTap: () => showTeamScopesSheet(context, widget.scopes!).then((_) => ts.refresh()),
+            ),
           ShortcutRow(tiles: _shortcuts()),
         ]);
       },
@@ -468,6 +488,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ?_requests?.refresh(),
       ?_work?.refresh(),
       ?_tools?.refresh(),
+      ?_teamScopes?.refresh(),
       // Never reload a loaded store: a reload resets the damaged-store guard.
       if (submitter != null && !submitter.loaded) submitter.load(widget.worker.id).catchError((Object _) {}),
     ]);

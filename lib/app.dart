@@ -9,6 +9,7 @@ import 'purchasing/purchasing_services.dart';
 import 'purchasing/ui/buyer_shell.dart';
 import 'purchasing/ui/buying_off_screen.dart';
 import 'requests/requests_services.dart';
+import 'scopes/data/scopes_remote.dart';
 import 'tools/tools_services.dart';
 import 'ui/gate_unavailable_screen.dart';
 import 'ui/home_shell.dart';
@@ -38,6 +39,7 @@ class WorkMateApp extends StatefulWidget {
     this.purchasing,
     this.tools,
     this.agreements,
+    this.scopes,
     this.requestsFailedToStart = false,
     this.workPlanFailedToStart = false,
   });
@@ -73,6 +75,9 @@ class WorkMateApp extends StatefulWidget {
 
   /// Linked Labor (0113); null shows no My agreements card.
   final AgreementsServices? agreements;
+
+  /// Work Readiness on the phone (0126); null shows no Team scopes row.
+  final ScopesRemote? scopes;
 
   /// Requests' / My Work's phone storage failed to open at start (main.dart);
   /// Home then never claims "All sent" or "all caught up".
@@ -154,6 +159,7 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
                   workPlan: widget.workPlan,
                   tools: widget.tools,
                   agreements: widget.agreements,
+                  scopes: widget.scopes,
                   requestsFailedToStart: widget.requestsFailedToStart,
                   workPlanFailedToStart: widget.workPlanFailedToStart,
                 ),

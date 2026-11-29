@@ -1,0 +1,84 @@
+import '../../attendance/ui/attendance_copy.dart' show Bilingual;
+import '../../purchasing/domain/pur_failure.dart' show PurFailure;
+import '../domain/team_scope.dart';
+
+// Phone screen copy is English; failure copy is English, then Tagalog.
+
+const teamScopesTitle = 'Team scopes';
+const teamScopesIntro = 'Start a scope when its work can begin on site. Its requested items can then be bought.';
+const tileNowLabel = 'items can be bought now';
+const tileHoldLabel = 'items on hold';
+const teamScopesInfo =
+    'Only the scopes of the team you lead show here. Starting one needs signal. The office is told at once and can switch it back.';
+const startButton = 'Start this scope';
+const notStartedButton = 'Not started yet';
+const pillStarted = 'Started';
+const pillNotStarted = 'Not started';
+const noteLabel = 'Note for the office (optional)';
+
+String homeStatus(int hold) => hold > 0 ? '$hold items on hold' : 'Nothing on hold';
+const homeStatusNoSignal = 'Needs signal';
+
+String scopeCountLine(TeamScopeCard c) {
+  if (c.now > 0) return '${c.now} items can be bought now';
+  if (c.hold > 0) return '${c.hold} items on hold';
+  return c.started ? 'Nothing left to buy' : 'No items requested yet';
+}
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "BOQ 40% done" (+ " · started 3 Nov by Ana"), the date in Manila time.
+String scopeProgressLine(TeamScopeCard c) {
+  final pct = c.pct;
+  final p = pct == null ? '' : (pct == pct.roundToDouble() ? pct.round().toString() : pct.toStringAsFixed(1));
+  final base = pct == null ? 'BOQ not measured yet' : 'BOQ $p% done';
+  final at = c.changedAt;
+  if (!c.started || at == null) return base;
+  final d = at.toUtc().add(const Duration(hours: 8));
+  final by = c.changedByName;
+  return '$base · started ${d.day} ${_months[d.month - 1]}${by == null ? '' : ' by $by'}';
+}
+
+String startTitle(String scope) => 'Start $scope?';
+String startBody(int items) => items > 0
+    ? 'Its $items items can be bought now. The office is told at once and can switch it back.'
+    : 'It has no items yet. The office is told at once and can switch it back.';
+String backTitle(String scope) => 'Switch $scope back to Not started?';
+String backBody(int items) =>
+    'Its $items items not bought yet go on hold again. Items already bought stay bought. The office is told at once.';
+String startedToast(String scope) => '$scope started. The office was told.';
+String backToast(String scope) => '$scope is Not started again. The office was told.';
+
+enum ScopesFailure {
+  noSignal,
+  notTeamScope,
+  off,
+  unexpected;
+
+  static ScopesFailure of(Object error) {
+    final text = error.toString();
+    if (text.contains('NOT_TEAM_SCOPE')) return notTeamScope;
+    if (text.contains('WR_OFF')) return off;
+    if (PurFailure.of(error) == PurFailure.noConnection) return noSignal;
+    return unexpected;
+  }
+
+  /// Whether the sheet should read again (what it shows is out of date).
+  bool get reloads => this == notTeamScope || this == off;
+}
+
+/// [starting] picks the start or the switch-back wording of "No signal".
+Bilingual scopesFailureCopy(ScopesFailure f, String scope, {required bool starting}) => switch (f) {
+      ScopesFailure.noSignal => starting
+          ? Bilingual('No signal. $scope was not started. Try again when you have signal.',
+              'Walang signal. Hindi nasimulan ang $scope. Subukan ulit kapag may signal.')
+          : Bilingual('No signal. $scope was not switched back. Try again when you have signal.',
+              'Walang signal. Hindi naibalik ang $scope. Subukan ulit kapag may signal.'),
+      ScopesFailure.notTeamScope => const Bilingual('You no longer lead the team for this scope. Ask the office.',
+          'Hindi ka na ang lider ng team para sa scope na ito. Magtanong sa opisina.'),
+      ScopesFailure.off => const Bilingual('Work readiness is off for this project. Ask the office.',
+          'Naka-off ang Work readiness sa proyektong ito. Magtanong sa opisina.'),
+      ScopesFailure.unexpected => const Bilingual('Something went wrong. Try again later.', 'May nangyaring mali. Subukan ulit mamaya.'),
+    };
+
+const needsSignalSheet = Bilingual('Needs signal', 'Kailangan ng signal.');

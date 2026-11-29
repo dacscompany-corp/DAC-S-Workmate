@@ -53,6 +53,7 @@ import 'requests/requests_services.dart';
 import 'stock/data/stock_pending_store.dart';
 import 'stock/data/stock_remote.dart';
 import 'terms/terms_repository.dart';
+import 'scopes/data/scopes_remote.dart';
 import 'tools/data/tool_pending_store.dart';
 import 'tools/data/tools_account_wipe.dart';
 import 'tools/data/tools_remote.dart';
@@ -327,6 +328,7 @@ Future<void> main() async {
     purchasing: purchasing,
     tools: tools,
     agreements: agreements,
+    scopes: SupabaseScopesRemote(client),
     requestsFailedToStart: requestsFailedToStart,
     workPlanFailedToStart: workPlanFailedToStart,
   ));

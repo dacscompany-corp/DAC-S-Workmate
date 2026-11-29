@@ -5,9 +5,14 @@ import 'package:workmate/home/needs_you_card.dart';
 import 'package:workmate/home/shortcut_row.dart';
 import 'package:workmate/home/sync_badge.dart';
 import 'package:workmate/home/sync_summary.dart';
+import 'package:workmate/home/team_scopes_row.dart';
+import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/domain/team_scope.dart';
+import 'package:workmate/scopes/ui/team_scopes_controller.dart';
 import 'package:workmate/ui/theme.dart';
 
 import '../attendance/fakes.dart' show useTallPhone;
+import '../scopes/scopes_fakes.dart';
 
 Widget wrap(Widget w) => MaterialApp(theme: workMateTheme(), home: Scaffold(body: ListView(padding: const EdgeInsets.all(20), children: [w])));
 
@@ -82,29 +87,83 @@ void main() {
     expect(find.text('Next delivery Wed 14 Oct'), findsOneWidget);
   });
 
-  testWidgets('shortcuts: the ones shown sit side by side and share the row, a tap opens, no tile at all shows nothing',
-      (tester) async {
+  testWidgets('shortcuts: four tiles sit in a 2x2 grid of 52 px buttons, one-line labels, a tap opens, no tile shows nothing', (tester) async {
     useTallPhone(tester);
     var taps = 0;
     await tester.pumpWidget(wrap(ShortcutRow(tiles: [
       ShortcutTile(id: 'tools', icon: Icons.handyman_outlined, label: 'My tools', onTap: () {}),
-      null, // no agreements: no empty spot is kept for it (owner decision after the 11 Nov pilot)
+      null, // no agreements: no empty spot is kept for it
       ShortcutTile(id: 'notes', icon: Icons.forum_outlined, label: 'Meeting notes', onTap: () => taps++),
       ShortcutTile(id: 'new-request', icon: Icons.add, label: 'New request', onTap: () {}),
+      ShortcutTile(id: 'agreements', icon: Icons.description_outlined, label: 'My agreements with a very long name that cannot wrap', onTap: () {}),
     ])));
-    final row = tester.getRect(find.byType(ShortcutRow));
     final tools = tester.getRect(find.byKey(const Key('shortcut-tools')));
     final notes = tester.getRect(find.byKey(const Key('shortcut-notes')));
     final request = tester.getRect(find.byKey(const Key('shortcut-new-request')));
-    expect(notes.left - tools.right, moreOrLessEquals(4), reason: 'no gap where My agreements would be');
-    expect(request.left - notes.right, moreOrLessEquals(4));
-    expect([tools.width, notes.width, request.width], everyElement(moreOrLessEquals((row.width - 8) / 3)),
-        reason: 'three shortcuts share the row equally');
-    expect([tools.left, request.right], [moreOrLessEquals(row.left), moreOrLessEquals(row.right)]);
+    final agreements = tester.getRect(find.byKey(const Key('shortcut-agreements')));
+    expect(notes.top, moreOrLessEquals(tools.top), reason: 'two tiles to a row');
+    expect(notes.left - tools.right, moreOrLessEquals(10));
+    expect(request.top - tools.bottom, moreOrLessEquals(10));
+    expect(request.left, moreOrLessEquals(tools.left));
+    expect(agreements.top, moreOrLessEquals(notes.bottom + 10), reason: 'a fifth starts the third row');
+    expect([tools.height, notes.height, request.height], everyElement(moreOrLessEquals(52)));
+    expect(tools.width, moreOrLessEquals(notes.width));
+    for (final t in tester.widgetList<Text>(find.descendant(of: find.byType(ShortcutRow), matching: find.byType(Text)))) {
+      expect(t.maxLines, 1);
+      expect(t.overflow, TextOverflow.ellipsis);
+    }
+    expect(agreements.height, moreOrLessEquals(52), reason: 'a long label never wraps');
     await tester.tap(find.byKey(const Key('shortcut-notes')));
     expect(taps, 1);
     await tester.pumpWidget(wrap(const ShortcutRow(tiles: [null, null, null, null])));
     expect(find.byType(InkWell), findsNothing);
+  });
+
+  testWidgets('Team scopes row: the title, a coloured status line and a tap', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(wrap(TeamScopesRow(status: '3 items on hold', statusColor: WmColors.brown, onTap: () => taps++)));
+    expect(find.text('Team scopes'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('team-scopes-status'))).style!.color, WmColors.brown);
+    await tester.tap(find.byKey(const Key('team-scopes-row')));
+    expect(taps, 1);
+  });
+
+  group('TeamScopesController (what Home shows)', () {
+    test('a missing function hides the row quietly', () async {
+      final remote = FakeScopesRemote(const TeamScopesView.empty())..readError = const ScopesUnavailable();
+      final c = TeamScopesController(remote);
+      await c.refresh();
+      expect(c.visible, isFalse);
+    });
+
+    test('no folder: hidden; one folder: shown with the hold count', () async {
+      final remote = FakeScopesRemote(const TeamScopesView.empty());
+      final c = TeamScopesController(remote);
+      expect(c.visible, isFalse, reason: 'nothing read yet');
+      await c.refresh();
+      expect(c.visible, isFalse);
+      remote.view = oneFolder([card('a', 'Wall', hold: 3), card('b', 'Slab', started: true, now: 1)]);
+      await c.refresh();
+      expect(c.visible, isTrue);
+      expect(c.status, '3 items on hold');
+      remote.view = oneFolder([card('a', 'Wall', started: true, now: 3)]);
+      await c.refresh();
+      expect(c.status, 'Nothing on hold');
+    });
+
+    test('no signal and never a good read: shown as Needs signal; a good read is kept through a later failure', () async {
+      final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 2)]))..readError = noSignal();
+      final c = TeamScopesController(remote);
+      await c.refresh();
+      expect(c.visible, isTrue);
+      expect(c.status, 'Needs signal');
+      remote.readError = null;
+      await c.refresh();
+      expect(c.status, '2 items on hold');
+      remote.readError = noSignal();
+      await c.refresh();
+      expect(c.status, '2 items on hold');
+    });
   });
 
   testWidgets('the sync badge: All sent, N not sent yet, or nothing at all', (tester) async {
