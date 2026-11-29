@@ -72,7 +72,10 @@ class TeamFolder {
   int get hold => cards.fold(0, (a, c) => a + c.hold);
 
   /// "{team} · {project}".
-  String get title => '${teamNames.join(', ')} · $projectName';
+  /// An Additional Works folder adds its work name, so it never looks like
+  /// the Main Contract.
+  String get title =>
+      '${teamNames.join(', ')} · $projectName${workName.isEmpty || workName == 'Main Contract' ? '' : ' · $workName'}';
 
   TeamFolder withCard(TeamScopeCard card) => TeamFolder(
         workFolderId: workFolderId,

@@ -308,6 +308,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _work?.refresh();
       _tools?.refresh();
       _agreements?.refresh();
+      _teamScopes?.refresh();
       final s = _toolSubmitter;
       if (s != null && s.blocked) unawaited(s.checkAll());
       _prompt?.check();
@@ -454,7 +455,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               statusColor: ts.needsSignal ? WmColors.textMuted : (ts.hasHold ? WmColors.brown : WmColors.green),
               onTap: () => showTeamScopesSheet(context, widget.scopes!).then((_) => ts.refresh()),
             ),
-          ShortcutRow(tiles: _shortcuts()),
+          ShortcutRow(tiles: _shortcuts(), topGap: _teamScopes?.visible == true ? 10 : 20),
         ]);
       },
     );

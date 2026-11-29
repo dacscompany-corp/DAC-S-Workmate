@@ -28,6 +28,7 @@ class _TeamScopesSheetState extends State<TeamScopesSheet> {
   bool _failed = false;
   ScopesFailure? _notice;
   String _noticeScope = '';
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -68,8 +69,8 @@ class _TeamScopesSheetState extends State<TeamScopesSheet> {
         _notice = null;
         _view = TeamScopesView([for (final f in _view!.folders) f.workFolderId == folder.workFolderId ? f.withCard(result) : f]);
       });
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
+      _messenger.currentState
+        ?..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(starting ? startedToast(card.label) : backToast(card.label))));
     } else if (result is ScopesFailure) {
       setState(() {
@@ -85,7 +86,13 @@ class _TeamScopesSheetState extends State<TeamScopesSheet> {
     final view = _view;
     final first = view != null && view.folders.isNotEmpty ? view.folders.first : null;
     final notice = _notice;
-    return WmSheetFrame(
+    // The sheet's own messenger: a toast on Home's Scaffold would sit under the
+    // sheet's route and never be seen.
+    return ScaffoldMessenger(
+        key: _messenger,
+        child: Scaffold(
+      backgroundColor: Colors.transparent,
+      body: WmSheetFrame(
       title: teamScopesTitle,
       subtitle: first?.title,
       tall: true,
@@ -104,16 +111,21 @@ class _TeamScopesSheetState extends State<TeamScopesSheet> {
           Column(children: [
             const SizedBox(height: 24),
             BilingualText(needsSignalSheet, align: CrossAxisAlignment.center),
-            TextButton(onPressed: _failed ? _load : null, child: const Text('Try again')),
+            TextButton(onPressed: _failed ? _load : null, child: const Text(tryAgainButton)),
           ])
         else ...[
           const Text(teamScopesIntro, style: TextStyle(fontSize: 13.5, color: WmColors.textMuted, height: 1.35)),
+          if (view.folders.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 18),
+              child: Text(noScopesLine, key: Key('scopes-empty'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: WmColors.textMuted)),
+            ),
           for (final f in view.folders) ..._folder(f, showTitle: view.folders.length > 1),
           const SizedBox(height: 16),
           const Text(teamScopesInfo, style: TextStyle(fontSize: 12.5, color: WmColors.textMuted, height: 1.35)),
         ],
       ],
-    );
+    )));
   }
 
   List<Widget> _folder(TeamFolder f, {required bool showTitle}) => [
@@ -147,7 +159,7 @@ class _Tile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(14)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('$count', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color)),
+          Text('$count', style: TextStyle(fontFamily: 'IBM Plex Mono', fontSize: 24, fontWeight: FontWeight.w800, color: color)),
           Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
         ]),
       );
@@ -176,16 +188,18 @@ class _ScopeCard extends StatelessWidget {
           const SizedBox(width: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(color: started ? WmColors.greenTint : WmColors.brownTint, borderRadius: BorderRadius.circular(99)),
+            decoration: BoxDecoration(color: started ? WmColors.greenTint : WmColors.inert, borderRadius: BorderRadius.circular(99)),
             child: Text(started ? pillStarted : pillNotStarted,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: started ? WmColors.green : WmColors.brown)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: started ? WmColors.green : const Color(0xFF5F5F5B))),
           ),
         ]),
         const SizedBox(height: 6),
         Text(scopeCountLine(card),
             style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: holdLine ? WmColors.brown : (card.now > 0 ? WmColors.green : WmColors.textMuted))),
-        const SizedBox(height: 2),
-        Text(scopeProgressLine(card), style: const TextStyle(fontSize: 12.5, color: WmColors.textMuted)),
+        if (scopeProgressLine(card) case final line?) ...[
+          const SizedBox(height: 2),
+          Text(line, style: const TextStyle(fontSize: 12.5, color: WmColors.textMuted)),
+        ],
         const SizedBox(height: 12),
         started
             ? OutlinedButton(key: Key('scope-back-${card.subItemId}'), onPressed: onToggle, child: const Text(notStartedButton))
@@ -248,14 +262,16 @@ class _ScopeDialogState extends State<_ScopeDialog> {
   Widget build(BuildContext context) {
     final c = widget.card;
     final failure = _failure;
-    return AlertDialog(
+    return PopScope(
+        canPop: !_busy,
+        child: AlertDialog(
       title: Text(widget.starting ? startTitle(c.label) : backTitle(c.label)),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(widget.starting ? startBody(c.hold) : backBody(c.now)),
           if (!widget.starting) ...[
             const SizedBox(height: 12),
-            TextField(controller: _note, enabled: !_busy, decoration: const InputDecoration(labelText: noteLabel), maxLength: 200),
+            TextField(controller: _note, enabled: !_busy, decoration: const InputDecoration(labelText: noteLabel, counterText: ''), maxLength: 300),
           ],
           if (failure != null) ...[
             const SizedBox(height: 12),
@@ -270,6 +286,6 @@ class _ScopeDialogState extends State<_ScopeDialog> {
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(onPressed: _busy ? null : _confirm, child: Text(widget.starting ? 'Start' : 'Switch back')),
       ],
-    );
+    ));
   }
 }

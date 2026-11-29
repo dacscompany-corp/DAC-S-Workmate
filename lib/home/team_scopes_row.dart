@@ -28,14 +28,14 @@ class TeamScopesRow extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(color: WmColors.greenTint, borderRadius: BorderRadius.circular(12)),
-                  child: const Icon(Icons.flag_outlined, size: 22, color: WmColors.green),
+                  child: const Icon(Icons.checklist, size: 22, color: WmColors.green),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('Team scopes', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: WmColors.text)),
+                    const Text('Team scopes', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: WmColors.text)),
                     const SizedBox(height: 2),
-                    Text(status, key: const Key('team-scopes-status'), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: statusColor)),
+                    Text(status, key: const Key('team-scopes-status'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: statusColor)),
                   ]),
                 ),
                 const Icon(Icons.chevron_right, color: WmColors.textMeta),

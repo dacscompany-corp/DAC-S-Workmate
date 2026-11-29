@@ -15,6 +15,8 @@ const notStartedButton = 'Not started yet';
 const pillStarted = 'Started';
 const pillNotStarted = 'Not started';
 const noteLabel = 'Note for the office (optional)';
+const noScopesLine = 'No scopes for your team right now.';
+const tryAgainButton = 'Try again · Subukan ulit';
 
 String homeStatus(int hold) => hold > 0 ? '$hold items on hold' : 'Nothing on hold';
 const homeStatusNoSignal = 'Needs signal';
@@ -28,15 +30,17 @@ String scopeCountLine(TeamScopeCard c) {
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// "BOQ 40% done" (+ " · started 3 Nov by Ana"), the date in Manila time.
-String scopeProgressLine(TeamScopeCard c) {
+/// No BOQ figure drops that part; nothing to say at all is null.
+String? scopeProgressLine(TeamScopeCard c) {
   final pct = c.pct;
-  final p = pct == null ? '' : (pct == pct.roundToDouble() ? pct.round().toString() : pct.toStringAsFixed(1));
-  final base = pct == null ? 'BOQ not measured yet' : 'BOQ $p% done';
+  final parts = <String>[if (pct != null) 'BOQ ${pct.round()}% done'];
   final at = c.changedAt;
-  if (!c.started || at == null) return base;
-  final d = at.toUtc().add(const Duration(hours: 8));
-  final by = c.changedByName;
-  return '$base · started ${d.day} ${_months[d.month - 1]}${by == null ? '' : ' by $by'}';
+  if (c.started && at != null) {
+    final d = at.toUtc().add(const Duration(hours: 8));
+    final by = c.changedByName;
+    parts.add('started ${d.day} ${_months[d.month - 1]}${by == null ? '' : ' by $by'}');
+  }
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 String startTitle(String scope) => 'Start $scope?';
@@ -44,8 +48,9 @@ String startBody(int items) => items > 0
     ? 'Its $items items can be bought now. The office is told at once and can switch it back.'
     : 'It has no items yet. The office is told at once and can switch it back.';
 String backTitle(String scope) => 'Switch $scope back to Not started?';
-String backBody(int items) =>
-    'Its $items items not bought yet go on hold again. Items already bought stay bought. The office is told at once.';
+String backBody(int items) => items > 0
+    ? 'Its $items items not bought yet go on hold again. Items already bought stay bought. The office is told at once.'
+    : 'Items already bought stay bought. The office is told at once.';
 String startedToast(String scope) => '$scope started. The office was told.';
 String backToast(String scope) => '$scope is Not started again. The office was told.';
 
@@ -78,7 +83,7 @@ Bilingual scopesFailureCopy(ScopesFailure f, String scope, {required bool starti
           'Hindi ka na ang lider ng team para sa scope na ito. Magtanong sa opisina.'),
       ScopesFailure.off => const Bilingual('Work readiness is off for this project. Ask the office.',
           'Naka-off ang Work readiness sa proyektong ito. Magtanong sa opisina.'),
-      ScopesFailure.unexpected => const Bilingual('Something went wrong. Try again later.', 'May nangyaring mali. Subukan ulit mamaya.'),
+      ScopesFailure.unexpected => const Bilingual('Something went wrong. Try again.', 'May nasira. Subukan ulit.'),
     };
 
 const needsSignalSheet = Bilingual('Needs signal', 'Kailangan ng signal.');

@@ -16,6 +16,13 @@ class TeamScopesController extends ChangeNotifier {
   bool _unavailable = false;
   bool _failed = false;
   bool _refreshing = false;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   /// The row shows when at least one folder came back, or (as "Needs signal")
   /// when no read has worked yet. Never while loading, never when the server
@@ -45,7 +52,7 @@ class TeamScopesController extends ChangeNotifier {
       _failed = true;
     } finally {
       _refreshing = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 }

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/domain/team_scope.dart';
 import 'package:workmate/scopes/ui/team_scopes_sheet.dart';
 import 'package:workmate/ui/theme.dart';
 
@@ -36,7 +39,7 @@ void main() {
     expect(find.text('Not started'), findsOneWidget, reason: 'the pill (the outline button reads Not started yet)');
     expect(find.text('Started'), findsOneWidget);
     expect(find.text('BOQ 40% done'), findsOneWidget);
-    expect(find.text('BOQ 90.1% done · started 3 Nov by Ana'), findsOneWidget);
+    expect(find.text('BOQ 90% done · started 3 Nov by Ana'), findsOneWidget, reason: 'whole-number BOQ');
     expect(find.text('Start this scope'), findsOneWidget);
     expect(find.text('Not started yet'), findsOneWidget);
     expect(find.text('Only the scopes of the team you lead show here. Starting one needs signal. The office is told at once and can switch it back.'),
@@ -52,9 +55,10 @@ void main() {
     expect(find.text('Start Wall plastering?'), findsOneWidget);
     expect(find.text('Its 3 items can be bought now. The office is told at once and can switch it back.'), findsOneWidget);
     await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(remote.opIds, hasLength(1));
-    expect(find.text('Wall plastering started. The office was told.'), findsOneWidget);
+    expect(find.text('Wall plastering started. The office was told.').hitTestable(), findsOneWidget, reason: 'the toast is on the sheet, not under it');
     expect(find.byKey(const Key('scope-start-s-wall')), findsNothing);
     expect(find.byKey(const Key('scope-back-s-wall')), findsOneWidget);
   });
@@ -123,9 +127,10 @@ void main() {
     expect(find.text('Walang signal. Hindi naibalik ang Slab. Subukan ulit kapag may signal.'), findsOneWidget);
     remote.setError = null;
     await tester.tap(find.text('Switch back'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(remote.notes, ['wrong scope', 'wrong scope']);
-    expect(find.text('Slab is Not started again. The office was told.'), findsOneWidget);
+    expect(find.text('Slab is Not started again. The office was told.').hitTestable(), findsOneWidget);
   });
 
   testWidgets('NOT_TEAM_SCOPE: bilingual message, no change, and the sheet reloads', (tester) async {
@@ -158,12 +163,69 @@ void main() {
     await open(tester, remote);
     expect(find.text('Needs signal'), findsOneWidget);
     remote.readError = null;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Try again · Subukan ulit'));
     await tester.pumpAndSettle();
     expect(find.text('Wall plastering'), findsOneWidget);
+  });
+
+  testWidgets('while sending, the dialog cannot be dismissed (Back)', (tester) async {
+    final gate = Completer<void>();
+    final remote = _SlowRemote(twoScopes().view, gate);
+    await open(tester, remote);
+    await tester.tap(find.byKey(const Key('scope-start-s-wall')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('switching back with nothing left unbought, and a scope without a BOQ figure', (tester) async {
+    await open(tester, FakeScopesRemote(oneFolder([TeamScopeCard(subItemId: 's1', label: 'Paint', started: true)])));
+    expect(find.textContaining('BOQ'), findsNothing);
+    await tester.tap(find.byKey(const Key('scope-back-s1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Items already bought stay bought. The office is told at once.'), findsOneWidget);
+  });
+
+  testWidgets('an Additional Works folder names its work; no scopes left shows one line', (tester) async {
+    final aw = TeamScopesView([
+      TeamFolder(
+        workFolderId: 'f2',
+        projectName: 'Sample Residence',
+        workName: 'Gate',
+        teamNames: const ['Team Ana'],
+        groups: [TeamScopeGroup(costLabel: '05', scopes: [card('s1', 'Posts')])],
+      ),
+    ]);
+    final remote = FakeScopesRemote(aw);
+    await open(tester, remote);
+    expect(find.text('Team Ana · Sample Residence · Gate'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wm-sheet-close')));
+    await tester.pumpAndSettle();
+    remote.view = const TeamScopesView.empty();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('No scopes for your team right now.'), findsOneWidget);
   });
 
   test('ScopesUnavailable is a plain exception', () {
     expect(const ScopesUnavailable().toString(), 'ScopesUnavailable');
   });
+}
+
+/// A remote whose setScope waits for the test.
+class _SlowRemote extends FakeScopesRemote {
+  _SlowRemote(super.view, this.gate);
+  final Completer<void> gate;
+
+  @override
+  Future<TeamScopeCard> setScope(String opId, String folderId, String subItemId, bool started, String note) async {
+    await gate.future;
+    return super.setScope(opId, folderId, subItemId, started, note);
+  }
 }

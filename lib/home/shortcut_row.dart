@@ -18,9 +18,12 @@ class ShortcutTile {
 /// as 52 px white buttons with a one-line label; a null tile (its feature is
 /// off) closes up. No tile at all shows nothing. (Work Readiness R2 design.)
 class ShortcutRow extends StatelessWidget {
-  const ShortcutRow({super.key, required this.tiles});
+  const ShortcutRow({super.key, required this.tiles, this.topGap = 20});
 
   final List<ShortcutTile?> tiles;
+
+  /// 20 under Needs you; 10 under the Team scopes row.
+  final double topGap;
 
   static const _gap = 10.0;
 
@@ -29,7 +32,7 @@ class ShortcutRow extends StatelessWidget {
     final shown = [for (final t in tiles) ?t];
     if (shown.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: EdgeInsets.only(top: topGap),
       child: Column(children: [
         for (var i = 0; i < shown.length; i += 2) ...[
           if (i > 0) const SizedBox(height: _gap),

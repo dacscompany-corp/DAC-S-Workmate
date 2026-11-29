@@ -96,7 +96,10 @@ void main() {
       ShortcutTile(id: 'notes', icon: Icons.forum_outlined, label: 'Meeting notes', onTap: () => taps++),
       ShortcutTile(id: 'new-request', icon: Icons.add, label: 'New request', onTap: () {}),
       ShortcutTile(id: 'agreements', icon: Icons.description_outlined, label: 'My agreements with a very long name that cannot wrap', onTap: () {}),
+      ShortcutTile(id: 'fifth', icon: Icons.add, label: 'Fifth', onTap: () {}),
     ])));
+    expect(tester.getRect(find.byKey(const Key('shortcut-fifth'))).top, moreOrLessEquals(tester.getRect(find.byKey(const Key('shortcut-new-request'))).bottom + 10),
+        reason: 'a fifth tile starts the third row, one gap below the second');
     final tools = tester.getRect(find.byKey(const Key('shortcut-tools')));
     final notes = tester.getRect(find.byKey(const Key('shortcut-notes')));
     final request = tester.getRect(find.byKey(const Key('shortcut-new-request')));
@@ -105,7 +108,7 @@ void main() {
     expect(notes.left - tools.right, moreOrLessEquals(10));
     expect(request.top - tools.bottom, moreOrLessEquals(10));
     expect(request.left, moreOrLessEquals(tools.left));
-    expect(agreements.top, moreOrLessEquals(notes.bottom + 10), reason: 'a fifth starts the third row');
+    expect(agreements.top, moreOrLessEquals(request.top), reason: 'the fourth tile fills the second row');
     expect([tools.height, notes.height, request.height], everyElement(moreOrLessEquals(52)));
     expect(tools.width, moreOrLessEquals(notes.width));
     for (final t in tester.widgetList<Text>(find.descendant(of: find.byType(ShortcutRow), matching: find.byType(Text)))) {
