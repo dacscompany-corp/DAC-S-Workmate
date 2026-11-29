@@ -15,6 +15,7 @@ import 'package:workmate/requests/ui/requests_copy.dart';
 import 'package:workmate/requests/ui/sync_chip.dart';
 import 'package:workmate/scopes/domain/line_scope.dart';
 import 'package:workmate/ui/theme.dart';
+import 'package:workmate/ui/failure_notice.dart';
 
 import '../../attendance/fakes.dart' show useTallPhone;
 import '../domain/request_models_test.dart' show requestDoc;
@@ -262,6 +263,21 @@ void main() {
       expect(api.calls, ['returnToDrafts:d5']);
       expect(find.byType(ComposeScreen), findsNothing);
       expect(find.byType(RequestSheet), findsOneWidget);
+    });
+
+    testWidgets('the sheet shows exactly one refusal notice, the submit only', (tester) async {
+      useTallPhone(tester);
+      api.view = RequestsView(entries: [RequestEntry(state: SyncState.failed, draft: draft, failedOps: [refusedSubmit])]);
+      await controller.refresh();
+      await tester.pumpWidget(MaterialApp(
+        theme: workMateTheme(),
+        home: Scaffold(body: RequestsScreen(controller: controller, services: RequestsServices(api: api, takePhoto: (_) async => null))),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('entry-d5')));
+      await tester.pumpAndSettle();
+      expect(find.byType(FailureNotice), findsOneWidget);
+      expect(find.textContaining('Telling the office'), findsNothing);
     });
 
     testWidgets('accepted: the draft opens in the editor', (tester) async {

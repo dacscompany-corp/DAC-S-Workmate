@@ -210,6 +210,24 @@ void main() {
       expect(c.draft.lines.single.scopePick, isNull);
     });
 
+    test('a reopened draft whose pick no longer fits is cleaned and saved once the scopes load', () async {
+      api.folders = [siteScopes];
+      final stale = pipeLine(pick: 's-gone');
+      final good = DraftLine.fromCatalog('x3', pipe).copyWith(quantity: '1', scopePick: 's-floor');
+      final c = ComposeController(api: api, draft: api.newDraft().copyWith(destination: site, lines: [stale, good]));
+      await c.load();
+      expect(c.draft.lines.map((l) => l.scopePick), [null, 's-floor']);
+      expect(api.savedDrafts.values.single.lines.first.scopePick, isNull);
+    });
+
+    test('a reopened draft whose picks all still fit is not re-saved on load', () async {
+      api.folders = [siteScopes];
+      final c = ComposeController(api: api, draft: api.newDraft().copyWith(destination: site, lines: [pipeLine(pick: 's-floor')]));
+      await c.load();
+      expect(c.draft.lines.single.scopePick, 's-floor');
+      expect(api.savedDrafts, isEmpty);
+    });
+
     test('a pick survives a draft save and reload', () {
       final d = api.newDraft().copyWith(destination: site, lines: [pipeLine(pick: 's-floor')]);
       final back = RequestDraft.fromJson(Map<String, dynamic>.from(jsonDecode(jsonEncode(d.toJson())) as Map));

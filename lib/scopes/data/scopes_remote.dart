@@ -22,9 +22,9 @@ bool isMissingFunction(Object error) =>
 abstract interface class ScopesRemote {
   Future<Map<String, LineScope>> myLineStates();
   Future<List<FolderScopes>> myScopes();
-  /// [workerId]: when given, the call is made only while that worker is signed
+  /// [workerId]: the call is made only while that worker is signed
   /// in (a queued pick must never be filed under whoever signed in next).
-  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {String? workerId});
+  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {required String workerId});
   Future<TeamScopesView> teamScopes();
   Future<TeamScopeCard> setScope(String opId, String folderId, String subItemId, bool started, String note);
 }
@@ -65,8 +65,8 @@ class SupabaseScopesRemote implements ScopesRemote {
   }
 
   @override
-  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {String? workerId}) async {
-    if (workerId != null && _client.auth.currentUser?.id != workerId) throw StateError('AUTH_REQUIRED');
+  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {required String workerId}) async {
+    if (_client.auth.currentUser?.id != workerId) throw StateError('AUTH_REQUIRED');
     await _rpc('wr_pick_scopes', _rpcTimeout, {
       'p_op': opId,
       'p_client_op': clientOpId,

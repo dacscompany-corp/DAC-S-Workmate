@@ -72,7 +72,7 @@ class FakeScopesRemote implements ScopesRemote {
   @override
   Future<List<FolderScopes>> myScopes() async => [];
   @override
-  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {String? workerId}) async {}
+  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {required String workerId}) async {}
 }
 
 Exception noSignal() => const SocketException('no signal');

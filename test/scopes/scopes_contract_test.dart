@@ -35,7 +35,36 @@ void main() {
     );
   });
 
+  Future<void> signIn(String id) {
+    String part(Map<String, dynamic> m) => base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');
+    final exp = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    final token = '${part({'alg': 'HS256', 'typ': 'JWT'})}.${part({'sub': id, 'exp': exp, 'aud': 'authenticated', 'role': 'authenticated'})}.c2ln';
+    return client.auth.recoverSession(jsonEncode({
+      'access_token': token,
+      'token_type': 'bearer',
+      'expires_in': 3600,
+      'expires_at': exp,
+      'refresh_token': 'refresh',
+      'user': {
+        'id': id, 'aud': 'authenticated', 'role': 'authenticated', 'app_metadata': <String, dynamic>{},
+        'user_metadata': <String, dynamic>{}, 'created_at': '2026-11-29T00:00:00Z',
+      },
+    }));
+  }
+
   tearDown(() => client.dispose());
+
+  test('a pick is sent only while its own worker is signed in: another session is AUTH_REQUIRED and no RPC goes out', () async {
+    final r = SupabaseScopesRemote(client);
+    const picks = [ScopePick(position: 0, subItemId: 's1')];
+    await expectLater(r.pickScopes('op', 'client', picks, workerId: 'u1'), throwsA(predicate((e) => e.toString().contains('AUTH_REQUIRED'))), reason: 'nobody signed in');
+    await signIn('u2');
+    await expectLater(r.pickScopes('op', 'client', picks, workerId: 'u1'), throwsA(predicate((e) => e.toString().contains('AUTH_REQUIRED'))));
+    expect(sent, isEmpty);
+    answer = (_) => json(<String, dynamic>{'applied': 1, 'skipped': 0});
+    await r.pickScopes('op', 'client', picks, workerId: 'u2');
+    expect(sent.single.$1, 'wr_pick_scopes');
+  });
 
   test('the five functions and their parameter names are 0126\'s', () async {
     expect(SupabaseScopesRemote.calls, {
@@ -51,7 +80,8 @@ void main() {
     answer = (_) => json(<dynamic>[]);
     await r.myScopes();
     answer = (_) => json(<String, dynamic>{'applied': 1, 'skipped': 0});
-    await r.pickScopes('op', 'client', const [ScopePick(position: 0, subItemId: 's1')]);
+    await signIn('u1');
+    await r.pickScopes('op', 'client', const [ScopePick(position: 0, subItemId: 's1')], workerId: 'u1');
     answer = (_) => json(<String, dynamic>{'folders': <dynamic>[]});
     await r.teamScopes();
     answer = (_) => json(<String, dynamic>{'sub_item_id': 's1', 'label': 'Wall', 'state': 'started'});

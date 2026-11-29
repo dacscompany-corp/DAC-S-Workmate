@@ -377,11 +377,11 @@ void main() {
       expect(pick.opId, isNot(queue.first.opId), reason: 'its own, stable id for retries');
     });
 
-    test('the pick op sits before the photos', () async {
+    test('the pick op comes after the photos, so a failing pick can never hold them back', () async {
       await cacheScopes();
       final d = twoLines(pick: 's-floor');
       await repo.send(d.copyWith(lines: [d.lines[0].copyWith(photos: ['/p/a.jpg']), d.lines[1]]));
-      expect((await db.sendable('u1')).map((o) => o.kind), [OpKind.submit, OpKind.pickScopes, OpKind.photo]);
+      expect((await db.sendable('u1')).map((o) => o.kind), [OpKind.submit, OpKind.photo, OpKind.pickScopes]);
     });
 
     test('no pick: no op', () async {
@@ -402,6 +402,17 @@ void main() {
       final queue = await db.sendable('u1');
       expect(queue.map((o) => o.kind), [OpKind.submit]);
       expect(queue.first.body, submitPayload(d));
+    });
+
+    test('a refused submit leaves no pick op anywhere: the list shows only the failure of the submit', () async {
+      await cacheScopes();
+      await repo.send(twoLines(pick: 's-floor'));
+      remote.writeError = Exception('DESTINATION_CLOSED');
+      await RequestSync(db: db, remote: remote).drain('u1');
+      expect((await db.ops('u1')).map((o) => o.kind), [OpKind.submit]);
+      final view = await repo.myRequests();
+      expect(view.entries.single.failedOps.map((o) => o.kind), [OpKind.submit]);
+      expect(view.entries.single.pendingOps, isEmpty);
     });
 
     test('the draft kept for the list still carries the pick', () async {

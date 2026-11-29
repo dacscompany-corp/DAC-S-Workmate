@@ -173,6 +173,19 @@ class RequestRepository implements RequestsApi {
     final picks = scopePicksOf(await folderScopes(), draft);
     final ops = <RequestOp>[
       submit,
+      for (var i = 0; i < draft.lines.length; i++)
+        for (final p in draft.lines[i].photos)
+          RequestOp(
+            opId: _newId(),
+            workerId: w,
+            kind: OpKind.photo,
+            createdAt: at,
+            draftId: draft.id,
+            linePosition: i,
+            body: {'local_path': p, 'photo_id': _newId()},
+          ),
+
+      // After the photos: a pick that keeps failing must never hold them back.
       if (picks.isNotEmpty)
         RequestOp(
           opId: _newId(),
@@ -186,17 +199,6 @@ class RequestRepository implements RequestsApi {
             'picks': [for (final p in picks) {'position': p.position, 'sub_item_id': p.subItemId}],
           },
         ),
-      for (var i = 0; i < draft.lines.length; i++)
-        for (final p in draft.lines[i].photos)
-          RequestOp(
-            opId: _newId(),
-            workerId: w,
-            kind: OpKind.photo,
-            createdAt: at,
-            draftId: draft.id,
-            linePosition: i,
-            body: {'local_path': p, 'photo_id': _newId()},
-          ),
     ];
     // A second Send of the same draft (a double tap) queues nothing.
     if (await db.queueDraft(w, draft, ops, at)) await _kick();

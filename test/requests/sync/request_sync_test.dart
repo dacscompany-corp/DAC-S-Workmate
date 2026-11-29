@@ -265,13 +265,25 @@ void _pickTests(
     expect(scopes.pickCalls, hasLength(1));
   });
 
-  test("a refused submit never sends the pick, and shows only the submit's failure", () async {
+  test("a refused submit deletes the pick op: never sent, never a failure, only the submit and its photos stay refused", () async {
     await queueWithPick();
     remote().writeError = Exception('DESTINATION_CLOSED');
     expect(await withScopes.drain('u1'), SyncResult.done);
     expect(scopes.pickCalls, isEmpty);
-    final failed = (await db().ops('u1')).where((o) => o.failedPermanently).map((o) => o.kind);
-    expect(failed, containsAll([OpKind.submit, OpKind.pickScopes]), reason: 'both leave with the draft, which goes back to editing');
+    final ops = await db().ops('u1');
+    expect(ops.map((o) => o.kind), [OpKind.submit]);
+    expect(ops.single.failedPermanently, isTrue);
+  });
+
+  test('a submit given up on (its retry cap) also deletes the pick op', () async {
+    await queueWithPick();
+    remote().writeError = Exception('boom');
+    remote().writeErrorSticky = true;
+    for (var i = 0; i < maxUnexpectedAttempts + 2; i++) {
+      await withScopes.drain('u1');
+    }
+    expect((await db().ops('u1')).map((o) => o.kind), [OpKind.submit]);
+    expect(scopes.pickCalls, isEmpty);
   });
 
   test('NOT_FOUND drops the op silently: no failure, no retry', () async {

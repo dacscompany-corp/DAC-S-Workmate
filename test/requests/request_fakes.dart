@@ -273,7 +273,7 @@ class FakeLineScopesRemote implements ScopesRemote {
   }
 
   @override
-  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {String? workerId}) async {
+  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {required String workerId}) async {
     pickCalls.add((opId: opId, clientOp: clientOpId, picks: picks, workerId: workerId));
     final e = pickError;
     if (e != null) {
@@ -283,7 +283,7 @@ class FakeLineScopesRemote implements ScopesRemote {
   }
 
   /// Every wr_pick_scopes call, in order.
-  final pickCalls = <({String opId, String clientOp, List<ScopePick> picks, String? workerId})>[];
+  final pickCalls = <({String opId, String clientOp, List<ScopePick> picks, String workerId})>[];
 
   /// Thrown by the next pick (then cleared), or by every one while [pickErrorSticky].
   Object? pickError;

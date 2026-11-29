@@ -72,6 +72,12 @@ class ComposeController extends ChangeNotifier {
     try {
       _folderScopes = await _api.folderScopes();
       _scopesLoaded = true;
+      // A draft opened with a pick is judged once the scopes are known; one that
+      // no longer fits is dropped and the draft saved so.
+      final clean = [for (final l in _draft.lines) withValidPick(_folderScopes, _draft, l)];
+      if (![for (var i = 0; i < clean.length; i++) clean[i].scopePick == _draft.lines[i].scopePick].every((x) => x)) {
+        await _change(_draft.copyWith(lines: clean));
+      }
     } catch (_) {
       // No scopes: no pick offered; a saved pick is kept until the next change.
     }

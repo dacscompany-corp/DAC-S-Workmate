@@ -222,10 +222,15 @@ class RequestsDb {
   Future<void> markFailed(String opId, String error) =>
       _db.rawUpdate('update request_op set failed_permanently = 1, last_error = ? where op_id = ?', [error, opId]);
 
-  /// A refused submit takes its photo ops with it: they can never land.
-  Future<void> failDraftOps(String draftId, String error) => _db.rawUpdate(
-      'update request_op set failed_permanently = 1, last_error = ? where draft_id = ? and failed_permanently = 0',
-      [error, draftId]);
+  /// A refused submit takes its photo ops with it: they can never land. Its scope
+  /// pick op is simply deleted (it cannot apply, a resend queues a new one): a
+  /// pick is never a failure the worker reads.
+  Future<void> failDraftOps(String draftId, String error) => _db.transaction((txn) async {
+        await txn.delete('request_op', where: "draft_id = ? and kind = 'pickScopes'", whereArgs: [draftId]);
+        await txn.rawUpdate(
+            'update request_op set failed_permanently = 1, last_error = ? where draft_id = ? and failed_permanently = 0',
+            [error, draftId]);
+      });
 
   Future<void> setBase(String opId, int base) =>
       _db.update('request_op', {'base_version': base}, where: 'op_id = ?', whereArgs: [opId]);
