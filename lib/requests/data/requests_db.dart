@@ -17,7 +17,7 @@ class RequestsDb {
   static Future<RequestsDb> open(DatabaseFactory factory, String path, {bool singleInstance = true}) async {
     final db = await factory.openDatabase(
       path,
-      options: OpenDatabaseOptions(version: 1, onCreate: _create, singleInstance: singleInstance),
+      options: OpenDatabaseOptions(version: 2, onCreate: _create, onUpgrade: _upgrade, singleInstance: singleInstance),
     );
     return RequestsDb._(db);
   }
@@ -62,6 +62,30 @@ class RequestsDb {
         body text not null,
         fetched_at integer not null,
         primary key (worker_id, name)
+      )''');
+    await _createScopeTables(db);
+  }
+
+  /// Version 2 (Work Readiness): the line states and project scopes the phone
+  /// last read, for offline viewing. A version-1 file only gains the tables.
+  static Future<void> _upgrade(Database db, int from, int to) async {
+    if (from < 2) await _createScopeTables(db);
+  }
+
+  static Future<void> _createScopeTables(Database db) async {
+    await db.execute('''
+      create table line_scopes (
+        worker_id text not null,
+        line_id text not null,
+        json text not null,
+        primary key (worker_id, line_id)
+      )''');
+    await db.execute('''
+      create table folder_scopes (
+        worker_id text not null,
+        work_folder_id text not null,
+        json text not null,
+        primary key (worker_id, work_folder_id)
       )''');
   }
 
@@ -244,6 +268,32 @@ class RequestsDb {
         {'worker_id': workerId, 'name': name, 'body': jsonEncode(json), 'fetched_at': at.millisecondsSinceEpoch},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+
+  /// The newest answer replaces the old one whole (a line that left the
+  /// answer must not keep a stale scope line).
+  Future<void> replaceLineScopes(String workerId, Map<String, Map<String, dynamic>> byLine) => _db.transaction((txn) async {
+        await txn.delete('line_scopes', where: 'worker_id = ?', whereArgs: [workerId]);
+        for (final e in byLine.entries) {
+          await txn.insert('line_scopes', {'worker_id': workerId, 'line_id': e.key, 'json': jsonEncode(e.value)});
+        }
+      });
+
+  Future<Map<String, Map<String, dynamic>>> lineScopes(String workerId) async => {
+        for (final m in await _db.query('line_scopes', where: 'worker_id = ?', whereArgs: [workerId]))
+          m['line_id']! as String: Map<String, dynamic>.from(jsonDecode(m['json']! as String) as Map),
+      };
+
+  Future<void> replaceFolderScopes(String workerId, List<Map<String, dynamic>> folders) => _db.transaction((txn) async {
+        await txn.delete('folder_scopes', where: 'worker_id = ?', whereArgs: [workerId]);
+        for (final f in folders) {
+          await txn.insert('folder_scopes', {'worker_id': workerId, 'work_folder_id': f['work_folder_id']! as String, 'json': jsonEncode(f)});
+        }
+      });
+
+  Future<List<Map<String, dynamic>>> folderScopes(String workerId) async => [
+        for (final m in await _db.query('folder_scopes', where: 'worker_id = ?', whereArgs: [workerId], orderBy: 'work_folder_id'))
+          Map<String, dynamic>.from(jsonDecode(m['json']! as String) as Map),
+      ];
 
   Future<({Object? body, DateTime at})?> cache(String workerId, String name) async {
     final rows = await _db.query('request_cache', where: 'worker_id = ? and name = ?', whereArgs: [workerId, name], limit: 1);

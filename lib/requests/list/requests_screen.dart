@@ -6,6 +6,8 @@ import '../../attendance/ui/formats.dart';
 import '../../history/data/history_api.dart';
 import '../../history/domain/history_models.dart';
 import '../../history/ui/find_previous_screen.dart';
+import '../../scopes/domain/line_scope.dart';
+import '../../scopes/ui/scopes_copy.dart';
 import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
 import '../../ui/wm_chips.dart';
@@ -114,7 +116,7 @@ class RequestsScreen extends StatelessWidget {
                   child: Text('Nothing here yet. Tap New request to ask for materials or tools.',
                       textAlign: TextAlign.center, style: TextStyle(color: WmColors.textMuted)),
                 ),
-              for (final e in rows) _EntryCard(key: Key('entry-${e.key}'), entry: e, onTap: () => openRequestEntry(context, controller, services, e)),
+              for (final e in rows) _EntryCard(key: Key('entry-${e.key}'), entry: e, lineScopes: c.lineScopes, onTap: () => openRequestEntry(context, controller, services, e)),
             ]),
           );
         },
@@ -122,8 +124,9 @@ class RequestsScreen extends StatelessWidget {
 }
 
 class _EntryCard extends StatelessWidget {
-  const _EntryCard({super.key, required this.entry, required this.onTap});
+  const _EntryCard({super.key, required this.entry, required this.lineScopes, required this.onTap});
   final RequestEntry entry;
+  final Map<String, LineScope> lineScopes;
   final VoidCallback onTap;
 
   @override
@@ -137,6 +140,7 @@ class _EntryCard extends StatelessWidget {
     final who = r != null && !r.mine ? 'From ${r.requesterName} · ' : '';
     final delivery = r == null ? null : nextDelivery([r], DateTime.now());
     final stage = stageOf(entry.state);
+    final holdChip = r == null ? null : onHoldChip(heldLines([for (final l in r.lines) (l.id, l.cancelled)], lineScopes));
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       // A white Material under the InkWell, so the tap ripple shows.
@@ -163,6 +167,10 @@ class _EntryCard extends StatelessWidget {
               RequestStageBar(stage),
               const SizedBox(height: 8),
               RequestStageLine(stage),
+              if (holdChip != null) ...[
+                const SizedBox(height: 8),
+                Text(holdChip, key: Key('hold-chip-${entry.key}'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: WmColors.brown)),
+              ],
               if (urgent || delivery != null) ...[
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [

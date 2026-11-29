@@ -13,6 +13,7 @@ import 'package:workmate/requests/list/requests_screen.dart';
 import 'package:workmate/requests/requests_services.dart';
 import 'package:workmate/requests/ui/requests_copy.dart';
 import 'package:workmate/requests/ui/sync_chip.dart';
+import 'package:workmate/scopes/domain/line_scope.dart';
 import 'package:workmate/ui/theme.dart';
 
 import '../../attendance/fakes.dart' show useTallPhone;
@@ -284,5 +285,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.savedDrafts, isEmpty);
     expect(find.byKey(const Key('entry-d1')), findsNothing);
+  });
+
+  group('scope per item (Work Readiness)', () {
+    const hold = LineScope(state: 'hold', why: 'not_started', scopeName: 'Wall Works', subItemId: 's-wall');
+    const started = LineScope(state: 'now', why: 'started', scopeName: 'Ceiling Works', subItemId: 's-ceil');
+
+    testWidgets('a started scope shows "Scope: X" under the progress label', (tester) async {
+      api.view = RequestsView(entries: [entry(requestDoc())], lineScopes: const {'l1': started});
+      await showDetail(tester, 'r1');
+      expect(find.descendant(of: find.byKey(const Key('line-l1')), matching: find.text('Scope: Ceiling Works')), findsOneWidget);
+      expect(find.text('Why on hold?'), findsNothing);
+      expect(find.byIcon(Icons.pause_circle_outline), findsNothing);
+    });
+
+    testWidgets('an on-hold item shows the brown pause line and the "Why on hold?" box', (tester) async {
+      api.view = RequestsView(entries: [entry(requestDoc())], lineScopes: const {'l1': hold});
+      await showDetail(tester, 'r1');
+      final line = find.descendant(of: find.byKey(const Key('line-l1')), matching: find.text('On hold until Wall Works starts'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).style?.color, WmColors.brown);
+      expect(find.descendant(of: find.byKey(const Key('line-l1')), matching: find.byIcon(Icons.pause_circle_outline)), findsOneWidget);
+      expect(find.text('Why on hold?'), findsOneWidget);
+      expect(
+        find.text("The office buys these once Wall Works starts. Your team leader or the office starts it. You don't need to send the request again."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a line with no scope yet says the office picks', (tester) async {
+      api.view = RequestsView(
+        entries: [entry(requestDoc())],
+        lineScopes: const {'l1': LineScope(state: 'hold', why: 'needs_scope')},
+      );
+      await showDetail(tester, 'r1');
+      expect(find.text('Scope: the office picks'), findsOneWidget);
+    });
+
+    testWidgets('a tool line shows nothing new, and the unavailable server shows the old sheet', (tester) async {
+      api.view = RequestsView(entries: [entry(requestDoc())], lineScopes: const {'l1': LineScope(state: 'now', why: 'tool')});
+      await showDetail(tester, 'r1');
+      expect(find.textContaining('Scope:'), findsNothing);
+      expect(find.textContaining('On hold'), findsNothing);
+      expect(find.text('Why on hold?'), findsNothing);
+    });
+
+    testWidgets('no scope data at all (0126 missing): no scope line, no box', (tester) async {
+      api.view = RequestsView(entries: [entry(requestDoc())]);
+      await showDetail(tester, 'r1');
+      expect(find.textContaining('Scope'), findsNothing);
+      expect(find.text('Why on hold?'), findsNothing);
+    });
   });
 }

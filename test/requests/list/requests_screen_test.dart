@@ -9,6 +9,7 @@ import 'package:workmate/requests/domain/request_status.dart';
 import 'package:workmate/requests/list/requests_controller.dart';
 import 'package:workmate/requests/list/requests_screen.dart';
 import 'package:workmate/requests/requests_services.dart';
+import 'package:workmate/scopes/domain/line_scope.dart';
 import 'package:workmate/ui/theme.dart';
 
 import '../../attendance/fakes.dart' show useTallPhone;
@@ -117,5 +118,37 @@ void main() {
     expect(find.byKey(const Key('entry-r3')), findsOneWidget);
     expect(find.byKey(const Key('entry-r1')), findsNothing);
     expect(find.byKey(const Key('entry-d7')), findsNothing);
+  });
+
+  group('on-hold chip (Work Readiness)', () {
+    const hold = LineScope(state: 'hold', why: 'not_started', scopeName: 'Wall Works');
+    const hold2 = LineScope(state: 'hold', why: 'not_started', scopeName: 'Ceiling Works');
+
+    testWidgets('one scope: "{n} on hold · {scope}", brown', (tester) async {
+      api.view = RequestsView(entries: [remote('r1', SyncState.received)], lineScopes: const {'l1': hold});
+      await show(tester);
+      final chip = find.descendant(of: find.byKey(const Key('entry-r1')), matching: find.text('1 on hold · Wall Works'));
+      expect(chip, findsOneWidget);
+      expect(tester.widget<Text>(chip).style?.color, WmColors.brown);
+    });
+
+    testWidgets('several scopes: "{n} on hold" alone', (tester) async {
+      final doc = requestDoc(id: 'r1', lines: [
+        for (final (i, id) in ['l1', 'l2'].indexed)
+          {...(requestDoc()['lines'] as List).first as Map<String, dynamic>, 'id': id, 'position': i},
+      ]);
+      api.view = RequestsView(
+        entries: [RequestEntry(state: SyncState.received, remote: RemoteRequest.fromJson(doc))],
+        lineScopes: const {'l1': hold, 'l2': hold2},
+      );
+      await show(tester);
+      expect(find.descendant(of: find.byKey(const Key('entry-r1')), matching: find.text('2 on hold')), findsOneWidget);
+    });
+
+    testWidgets('nothing on hold, or no scope data: no chip', (tester) async {
+      api.view = RequestsView(entries: [remote('r1', SyncState.received)]);
+      await show(tester);
+      expect(find.textContaining('on hold'), findsNothing);
+    });
   });
 }

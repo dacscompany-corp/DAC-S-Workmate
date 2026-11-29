@@ -4,6 +4,9 @@ import 'dart:io';
 import '../../attendance/device/device_bridge.dart';
 import '../../attendance/domain/event_id.dart';
 import '../../attendance/sync/upload_scheduler.dart';
+import '../../scopes/data/scopes_remote.dart';
+import '../../scopes/domain/folder_scopes.dart';
+import '../../scopes/domain/line_scope.dart';
 import '../domain/remote_request.dart';
 import '../domain/request_draft.dart';
 import '../domain/request_models.dart';
@@ -25,6 +28,7 @@ class RequestRepository implements RequestsApi {
     required this.currentWorkerId,
     required this.photoDir,
     this.sendNow,
+    this.scopes,
     DateTime Function()? now,
     String Function()? newId,
   })  : _now = now ?? DateTime.now,
@@ -45,6 +49,9 @@ class RequestRepository implements RequestsApi {
 
   /// Drains the queue now in the live app (main.dart); null in tests.
   final Future<void> Function()? sendNow;
+
+  /// Work Readiness reads (null in the background task and old tests).
+  final ScopesRemote? scopes;
   final DateTime Function() _now;
   final String Function() _newId;
 
@@ -225,7 +232,39 @@ class RequestRepository implements RequestsApi {
     }
 
     entries.sort((a, b) => b.sortTime.compareTo(a.sortTime));
-    return RequestsView(entries: entries, fetchedAt: fetchedAt, fromCache: fromCache, error: (docs == null || fromCache) ? error : null);
+    final (lineScopes, folderScopes) = await _scopeReads(w);
+    return RequestsView(
+      entries: entries,
+      fetchedAt: fetchedAt,
+      fromCache: fromCache,
+      error: (docs == null || fromCache) ? error : null,
+      lineScopes: lineScopes,
+      folderScopes: folderScopes,
+    );
+  }
+
+  /// The line states and project scopes: fresh (and cached) when the server
+  /// answers, the last good copy when it cannot (no signal) or has no 0126
+  /// yet. Never an error: a failing scope read must not fail the list.
+  Future<(Map<String, LineScope>, List<FolderScopes>)> _scopeReads(String w) async {
+    final remote = scopes;
+    if (remote == null) return (const <String, LineScope>{}, const <FolderScopes>[]);
+    try {
+      final states = await remote.myLineStates();
+      final folders = await remote.myScopes();
+      await db.replaceLineScopes(w, {for (final e in states.entries) e.key: e.value.toJson()});
+      await db.replaceFolderScopes(w, [for (final f in folders) f.toJson()]);
+      return (states, folders);
+    } catch (_) {
+      try {
+        return (
+          {for (final e in (await db.lineScopes(w)).entries) e.key: LineScope.fromJson(e.value)},
+          [for (final f in await db.folderScopes(w)) FolderScopes.fromJson(f)],
+        );
+      } catch (_) {
+        return (const <String, LineScope>{}, const <FolderScopes>[]);
+      }
+    }
   }
 
   // ── changes to received requests ───────────────────────────────────────

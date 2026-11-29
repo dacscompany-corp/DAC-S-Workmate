@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../attendance/ui/attendance_copy.dart';
 import '../../attendance/ui/formats.dart';
+import '../../scopes/ui/scopes_copy.dart';
 import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
 import '../../ui/wm_sheet.dart';
@@ -187,9 +188,52 @@ class RequestSheet extends StatelessWidget {
           const SizedBox(height: 8),
         ],
         ..._failures(e),
+        ..._whyOnHold(r),
         _itemsLabel(r.lines.length),
         for (final l in r.lines) _line(context, e, r, l),
       ];
+
+  /// "Why on hold?" - only while an open item waits for its scope to start.
+  List<Widget> _whyOnHold(RemoteRequest r) {
+    final held = heldLines([for (final l in r.lines) (l.id, l.cancelled)], controller.lineScopes);
+    if (held.isEmpty) return const [];
+    return [
+      Container(
+        key: const Key('why-on-hold'),
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: WmColors.brownTint, borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Row(children: [
+            Icon(Icons.pause_circle_outline, size: 18, color: WmColors.brown),
+            SizedBox(width: 6),
+            Text(whyOnHoldTitle, style: TextStyle(fontWeight: FontWeight.w800, color: WmColors.brown)),
+          ]),
+          const SizedBox(height: 4),
+          Text(whyOnHoldBody(held), style: const TextStyle(fontSize: 13.5, color: WmColors.brown)),
+        ]),
+      ),
+    ];
+  }
+
+  /// The scope line under a line's progress: brown with a pause icon while on hold.
+  Widget? _scopeLine(RemoteLine l) {
+    if (l.cancelled) return null;
+    final s = controller.lineScopes[l.id];
+    final text = s?.scopeLine();
+    if (s == null || text == null) return null;
+    final hold = s.onHold;
+    final color = hold ? WmColors.brown : WmColors.textMuted;
+    return Padding(
+      key: Key('line-scope-${l.id}'),
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        if (hold) ...[Icon(Icons.pause_circle_outline, size: 16, color: color), const SizedBox(width: 4)],
+        Expanded(child: Text(text, style: TextStyle(fontSize: 13, fontWeight: hold ? FontWeight.w700 : FontWeight.w500, color: color))),
+      ]),
+    );
+  }
 
   Widget _line(BuildContext context, RequestEntry e, RemoteRequest r, RemoteLine l) {
     final pendingQty = e.pendingQuantity(l.id);
@@ -219,6 +263,7 @@ class RequestSheet extends StatelessWidget {
             )),
         if (l.urgent) UrgentTag(neededBy: l.neededBy),
       ]),
+      ?_scopeLine(l),
       if (pendingQty != null)
         Text('Changing to ${formatQuantity(pendingQty)} ${l.unit} · ${syncLabel(SyncState.pending)}',
             style: const TextStyle(color: WmColors.brown, fontWeight: FontWeight.w700)),

@@ -21,6 +21,9 @@ class LineScope {
 
   bool get onHold => state == 'hold';
 
+  /// The server's own shape, for the phone's offline copy.
+  Map<String, dynamic> toJson() => {'state': state, 'why': why, 'scope_name': scopeName, 'sub_item_id': subItemId};
+
   /// The line under an item ("Scope: X"); null when there is nothing to say.
   String? scopeLine() => switch (why) {
         'started' => 'Scope: ${scopeName ?? ''}',

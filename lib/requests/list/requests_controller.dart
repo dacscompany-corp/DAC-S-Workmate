@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../scopes/domain/line_scope.dart';
 import '../data/requests_api.dart';
 import '../domain/request_draft.dart';
 import '../domain/request_failure.dart';
@@ -32,6 +33,9 @@ class RequestsController extends ChangeNotifier {
   bool get loading => _loading;
   RequestsView? get view => _view;
   RequestFilter get filter => _filter;
+
+  /// Each request line's scope state (Work Readiness); empty when unknown.
+  Map<String, LineScope> get lineScopes => _view?.lineScopes ?? const {};
 
   /// Why the server could not be read; the list may still show the phone's copy.
   RequestFailure? get failure => _failure;

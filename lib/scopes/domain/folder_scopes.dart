@@ -8,6 +8,7 @@ class ScopeOption {
   final String subItemId;
   final String label;
   final String? costLabel;
+  Map<String, dynamic> toJson() => {'sub_item_id': subItemId, 'label': label, 'cost_label': costLabel};
 }
 
 /// One scope pick for a line of a request (by its position).
@@ -49,6 +50,15 @@ class FolderScopes {
   final List<String> contract;
   final Map<String, List<String>> teams;
   final List<String> position;
+
+  /// The server's own shape, for the phone's offline copy.
+  Map<String, dynamic> toJson() => {
+        'work_folder_id': workFolderId,
+        'scopes': [for (final s in scopes) s.toJson()],
+        'contract': contract,
+        'teams': teams,
+        'position': position,
+      };
 
   /// The server's own rule: the contract's scopes first, else the team's,
   /// else the position's.

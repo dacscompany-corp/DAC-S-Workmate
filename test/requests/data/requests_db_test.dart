@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workmate/requests/data/requests_db.dart';
@@ -113,5 +115,33 @@ void main() {
     await db.saveDraft('u1', draft('d1'), t0);
     expect(await db.drafts('u1', queued: false), isEmpty);
     expect((await db.drafts('u1', queued: true)).single.id, 'd1');
+  });
+  test('scope caches are per worker, replaced whole, and read back', () async {
+    await db.replaceLineScopes('u1', {'l1': {'state': 'hold', 'why': 'not_started', 'scope_name': 'Wall Works'}});
+    await db.replaceFolderScopes('u1', [{'work_folder_id': 'f1', 'scopes': const []}]);
+    await db.replaceLineScopes('u2', {'x': {'state': 'now', 'why': 'started'}});
+    expect((await db.lineScopes('u1')).keys, ['l1']);
+    expect((await db.folderScopes('u1')).single['work_folder_id'], 'f1');
+    expect(await db.folderScopes('u2'), isEmpty);
+    await db.replaceLineScopes('u1', {'l2': {'state': 'now', 'why': 'started'}});
+    expect((await db.lineScopes('u1')).keys, ['l2'], reason: 'the newest answer replaces the old one');
+  });
+
+  test('a version-1 file gains the scope tables when it is opened (and keeps its data)', () async {
+    final dir = await Directory.systemTemp.createTemp('req-db-up');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/r.db';
+    final old = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(version: 1, onCreate: (d, _) async {
+          await d.execute('create table request_cache (worker_id text not null, name text not null, body text not null, fetched_at integer not null, primary key (worker_id, name))');
+          await d.execute('create table request_draft (id text primary key, worker_id text not null, body text not null, queued integer not null default 0, created_at integer not null, updated_at integer not null)');
+        }));
+    await old.insert('request_cache', {'worker_id': 'u1', 'name': 'x', 'body': '[]', 'fetched_at': 1});
+    await old.close();
+    final up = await RequestsDb.open(databaseFactoryFfi, path, singleInstance: false);
+    expect((await up.cache('u1', 'x'))?.body, <dynamic>[]);
+    await up.replaceLineScopes('u1', {'l1': {'state': 'now', 'why': 'started'}});
+    expect((await up.lineScopes('u1')).keys, ['l1']);
+    await up.close();
   });
 }

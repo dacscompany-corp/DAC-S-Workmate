@@ -1,3 +1,5 @@
+import '../../scopes/domain/folder_scopes.dart';
+import '../../scopes/domain/line_scope.dart';
 import '../domain/remote_request.dart';
 import '../domain/request_draft.dart';
 import '../domain/request_models.dart';
@@ -55,7 +57,14 @@ class RequestEntry {
 }
 
 class RequestsView {
-  const RequestsView({required this.entries, this.fetchedAt, this.fromCache = false, this.error});
+  const RequestsView({
+    required this.entries,
+    this.fetchedAt,
+    this.fromCache = false,
+    this.error,
+    this.lineScopes = const {},
+    this.folderScopes = const [],
+  });
 
   /// Newest first.
   final List<RequestEntry> entries;
@@ -66,6 +75,12 @@ class RequestsView {
 
   /// Why the server could not be read just now; null when it was.
   final Object? error;
+
+  /// Work Readiness (0126): each request line's scope state, by line id, and
+  /// the worker's projects' scopes. Both are empty when the server has no
+  /// 0126 yet and nothing was cached: the screens then show nothing new.
+  final Map<String, LineScope> lineScopes;
+  final List<FolderScopes> folderScopes;
 }
 
 /// Thrown by [RequestsApi.send] for a draft the server would refuse.

@@ -225,6 +225,7 @@ Future<void> main() async {
       api: RequestRepository(
         db: await openDeviceRequestsDb(),
         remote: SupabaseRequestRemote(client),
+        scopes: SupabaseScopesRemote(client),
         device: device,
         scheduler: scheduler,
         currentWorkerId: attendance.currentWorkerId,

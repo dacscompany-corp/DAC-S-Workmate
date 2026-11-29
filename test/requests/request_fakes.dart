@@ -7,6 +7,10 @@ import 'package:workmate/requests/domain/remote_request.dart';
 import 'package:workmate/requests/domain/request_draft.dart';
 import 'package:workmate/requests/domain/request_models.dart';
 import 'package:workmate/requests/domain/request_op.dart';
+import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/domain/folder_scopes.dart';
+import 'package:workmate/scopes/domain/line_scope.dart';
+import 'package:workmate/scopes/domain/team_scope.dart';
 
 const site = Destination(projectId: 'f1', projectName: 'Santos Townhouse', workId: 'f1', workName: 'Main Contract', isMain: true);
 const fence = Destination(projectId: 'f1', projectName: 'Santos Townhouse', workId: 'f9', workName: 'AW-03 Fence', isMain: false);
@@ -227,4 +231,31 @@ class FakeRequestsApi implements RequestsApi {
 
   @override
   Future<String?> photoUrl(String path) async => null;
+}
+
+/// The scope reads for the request screens: answers set by the test.
+class FakeLineScopesRemote implements ScopesRemote {
+  Map<String, LineScope> states = {};
+  List<FolderScopes> folders = [];
+  Object? error;
+
+  @override
+  Future<Map<String, LineScope>> myLineStates() async {
+    if (error != null) throw error!;
+    return states;
+  }
+
+  @override
+  Future<List<FolderScopes>> myScopes() async {
+    if (error != null) throw error!;
+    return folders;
+  }
+
+  @override
+  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks) async {}
+  @override
+  Future<TeamScopesView> teamScopes() async => const TeamScopesView.empty();
+  @override
+  Future<TeamScopeCard> setScope(String opId, String folderId, String subItemId, bool started, String note) =>
+      throw UnimplementedError();
 }

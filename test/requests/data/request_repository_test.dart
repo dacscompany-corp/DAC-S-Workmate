@@ -11,6 +11,10 @@ import 'package:workmate/requests/domain/request_op.dart';
 import 'package:workmate/requests/domain/request_status.dart';
 import 'package:workmate/requests/sync/request_sync.dart';
 
+import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/domain/folder_scopes.dart';
+import 'package:workmate/scopes/domain/line_scope.dart';
+
 import '../../attendance/fakes.dart';
 import '../domain/request_models_test.dart' show requestDoc;
 import '../request_fakes.dart';
@@ -192,5 +196,92 @@ void main() {
     worker = '';
     await expectLater(repo.myRequests(), throwsA(isA<StateError>()));
     await expectLater(repo.saveDraft(ready()), throwsA(isA<StateError>()));
+  });
+
+  group('scopes (Work Readiness)', () {
+    late FakeLineScopesRemote scopes;
+    late RequestRepository withScopes;
+    const hold = LineScope(state: 'hold', why: 'not_started', scopeName: 'Wall Works', subItemId: 's-wall');
+    final folder = FolderScopes.fromJson({
+      'work_folder_id': 'f1',
+      'scopes': [{'sub_item_id': 's-wall', 'label': 'Wall Works'}],
+      'contract': ['s-wall'],
+    });
+
+    RequestRepository build() => RequestRepository(
+          db: db,
+          remote: remote,
+          device: FakeDevice(),
+          scheduler: FakeScheduler(),
+          currentWorkerId: () => worker,
+          photoDir: () async => dir,
+          scopes: scopes,
+          now: () => DateTime.utc(2026, 10, 5, 2),
+          newId: () => 'id${++ids}',
+        );
+
+    setUp(() {
+      scopes = FakeLineScopesRemote()
+        ..states = {'l1': hold}
+        ..folders = [folder];
+      withScopes = build();
+      remote.requests = [requestDoc()];
+    });
+
+    test('the view carries the line states and the project scopes', () async {
+      final v = await withScopes.myRequests();
+      expect(v.lineScopes['l1']?.onHold, isTrue);
+      expect(v.lineScopes['l1']?.scopeLine(), 'On hold until Wall Works starts');
+      expect(v.folderScopes.single.workFolderId, 'f1');
+      expect(v.folderScopes.single.fitsFor(null), ['s-wall']);
+    });
+
+    test('the cache survives a restart: no signal reads the last answers', () async {
+      await withScopes.myRequests();
+      scopes.error = const SocketException('down');
+      remote.requestsError = const SocketException('down');
+      final restarted = build(); // a new repository over the same database
+      final v = await restarted.myRequests();
+      expect(v.fromCache, isTrue);
+      expect(v.lineScopes['l1']?.scopeName, 'Wall Works');
+      expect(v.folderScopes.single.scopes.single.label, 'Wall Works');
+    });
+
+    test('a missing server function shows nothing new and no error', () async {
+      scopes.error = const ScopesUnavailable();
+      final v = await withScopes.myRequests();
+      expect(v.lineScopes, isEmpty);
+      expect(v.folderScopes, isEmpty);
+      expect(v.error, isNull);
+    });
+
+    test('a missing server function keeps the last good values', () async {
+      await withScopes.myRequests();
+      scopes.error = const ScopesUnavailable();
+      final v = await withScopes.myRequests();
+      expect(v.lineScopes['l1']?.onHold, isTrue);
+      expect(v.error, isNull);
+    });
+
+    test('a failing scope read never fails the request list', () async {
+      scopes.error = StateError('boom');
+      final v = await withScopes.myRequests();
+      expect(v.entries.single.remote?.id, 'r1');
+      expect(v.error, isNull);
+      expect(v.lineScopes, isEmpty);
+    });
+
+    test("another worker never sees this worker's cached scopes", () async {
+      await withScopes.myRequests();
+      scopes.error = const SocketException('down');
+      worker = 'u2';
+      expect((await withScopes.myRequests()).lineScopes, isEmpty);
+    });
+
+    test('without a scopes remote the view is as before', () async {
+      final v = await repo.myRequests();
+      expect(v.lineScopes, isEmpty);
+      expect(v.folderScopes, isEmpty);
+    });
   });
 }
