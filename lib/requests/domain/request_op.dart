@@ -5,6 +5,9 @@ import 'dart:convert';
 /// 0085 RPCs answer a repeated op id with their first answer.
 enum OpKind {
   submit,
+  /// Work Readiness: the scopes picked on the phone, sent after the submit
+  /// (body: client_op = the submit's op id, picks = [{position, sub_item_id}]).
+  pickScopes,
   photo,
   quantity,
   cancelLine,

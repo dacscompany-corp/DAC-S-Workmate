@@ -26,6 +26,7 @@ class DraftLine {
     this.refKind,
     this.refId,
     this.refCoverPath,
+    this.scopePick,
   });
 
   /// Request Again (spec 1b §4.3): the item and the history entry the worker
@@ -73,6 +74,7 @@ class DraftLine {
         refKind: j['ref_kind'] as String?,
         refId: j['ref_id'] as String?,
         refCoverPath: j['ref_cover_path'] as String?,
+        scopePick: j['scope_pick'] as String?,
       );
 
   final String id;
@@ -109,6 +111,11 @@ class DraftLine {
   /// never sent and never attached as a request photo.
   final String? refCoverPath;
 
+  /// Work Readiness: the scope the worker picked for this item when several fit
+  /// (a BOQ sub-item id), or null. Sent after the request as its own operation,
+  /// never inside pr_submit_request.
+  final String? scopePick;
+
   bool get fromHistory => refKind != null && refId != null;
 
   bool get fromCatalog => catalogItemId != null;
@@ -131,6 +138,7 @@ class DraftLine {
     Object? refKind = _keep,
     Object? refId = _keep,
     Object? refCoverPath = _keep,
+    Object? scopePick = _keep,
   }) =>
       DraftLine(
         id: id,
@@ -151,6 +159,7 @@ class DraftLine {
         refKind: identical(refKind, _keep) ? this.refKind : refKind as String?,
         refId: identical(refId, _keep) ? this.refId : refId as String?,
         refCoverPath: identical(refCoverPath, _keep) ? this.refCoverPath : refCoverPath as String?,
+        scopePick: identical(scopePick, _keep) ? this.scopePick : scopePick as String?,
       );
 
   /// The same line with no Request Again link (another item was picked).
@@ -175,6 +184,7 @@ class DraftLine {
         'ref_kind': refKind,
         'ref_id': refId,
         'ref_cover_path': refCoverPath,
+        'scope_pick': scopePick,
       };
 }
 

@@ -113,6 +113,11 @@ abstract interface class RequestsApi {
   /// Queues the draft (throws [DraftInvalid] first) and starts sending.
   Future<void> send(RequestDraft draft);
 
+  /// The project scopes the phone last read (Work Readiness), for choosing a
+  /// scope on New request. Never throws: empty when there are none (Work
+  /// Readiness off, no 0126, or never read).
+  Future<List<FolderScopes>> folderScopes();
+
   Future<RequestsView> myRequests();
   Future<void> changeQuantity(RemoteRequest request, RemoteLine line, double quantity);
   Future<void> cancelLine(RemoteRequest request, RemoteLine line);

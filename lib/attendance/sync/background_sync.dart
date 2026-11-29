@@ -16,6 +16,7 @@ import '../../purchasing/sync/purchasing_sync.dart';
 import '../../requests/data/request_remote.dart';
 import '../../requests/data/requests_db.dart';
 import '../../requests/sync/request_sync.dart';
+import '../../scopes/data/scopes_remote.dart';
 import '../../workplan/data/workplan_db.dart';
 import '../../workplan/data/workplan_remote.dart';
 import '../../workplan/sync/workplan_sync.dart';
@@ -154,7 +155,7 @@ Future<bool> syncWith(
       requests: () async {
         final requestsDb = await openDeviceRequestsDb(singleInstance: false);
         try {
-          final requests = RequestSync(db: requestsDb, remote: SupabaseRequestRemote(client));
+          final requests = RequestSync(db: requestsDb, remote: SupabaseRequestRemote(client), scopes: SupabaseScopesRemote(client));
           final result = await requests.drain(workerId);
           return (result: result, settled: requests.settled);
         } finally {

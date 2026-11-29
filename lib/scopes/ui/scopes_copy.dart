@@ -109,3 +109,12 @@ String? whyOnHoldBody(List<LineScope> held) {
   if (scope == null) return null;
   return "The office buys these once $scope starts. Your team leader or the office starts it. You don't need to send the request again.";
 }
+
+// ── New request: the scope of an item ────────────────────────────────────
+
+/// One scope fits: the server tags the item itself, so this only informs.
+String scopePickedForYou(String scope) => 'Scope: $scope · picked for you';
+
+/// Several scopes fit: the worker may choose one (or leave it to the office).
+const scopePickQuestion = 'Which scope is this for?';
+const scopePickHelp = 'Not sure? Leave it — the office picks.';

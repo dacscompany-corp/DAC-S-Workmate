@@ -10,6 +10,8 @@ import '../../history/ui/find_previous_screen.dart';
 import '../../history/ui/history_thumb.dart';
 import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
+import '../../scopes/domain/folder_scopes.dart';
+import '../../scopes/ui/scopes_copy.dart';
 import '../../ui/wm_chips.dart';
 import '../../ui/wm_sheet.dart';
 import '../domain/catalog_match.dart';
@@ -282,6 +284,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
                   line: d.lines[i],
                   history: widget.services.history,
                   hasIssue: lineIssues.contains(i),
+                  scopeFits: _c.scopeFits(d.lines[i]),
+                  onPickScope: (id) => _c.setScopePick(d.lines[i].id, d.lines[i].scopePick == id ? null : id),
                   onTap: () => _editLine(d.lines[i], isNew: false),
                 ),
               if (_c.issues.contains(const DraftIssue(DraftIssueKind.noLines)))
@@ -344,7 +348,15 @@ class _Note extends StatelessWidget {
 }
 
 class _LineCard extends StatelessWidget {
-  const _LineCard({super.key, required this.line, required this.history, required this.hasIssue, required this.onTap});
+  const _LineCard({
+    super.key,
+    required this.line,
+    required this.history,
+    required this.hasIssue,
+    required this.onTap,
+    this.scopeFits = const [],
+    this.onPickScope,
+  });
   final DraftLine line;
 
   /// Shows a Find Previous Item line's cover photo, for recognition only:
@@ -352,6 +364,11 @@ class _LineCard extends StatelessWidget {
   final HistoryApi? history;
   final bool hasIssue;
   final VoidCallback onTap;
+
+  /// Work Readiness: the scopes that fit this item. One is shown as picked for
+  /// the worker, several are offered as chips, none shows nothing.
+  final List<ScopeOption> scopeFits;
+  final ValueChanged<String>? onPickScope;
 
   @override
   Widget build(BuildContext context) {
@@ -393,6 +410,25 @@ class _LineCard extends StatelessWidget {
               style: const TextStyle(color: WmColors.textMuted, fontSize: 13),
             ),
             if (line.urgent) ...[const SizedBox(height: 6), UrgentTag(neededBy: line.neededBy)],
+            if (scopeFits.length == 1) ...[
+              const SizedBox(height: 6),
+              Text(scopePickedForYou(scopeFits.single.label), key: const Key('scope-single'), style: const TextStyle(color: WmColors.textMuted, fontSize: 13)),
+            ] else if (scopeFits.length > 1) ...[
+              const SizedBox(height: 10),
+              const Text(scopePickQuestion, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final s in scopeFits)
+                  WmChoiceChip(
+                    key: Key('scope-pick-${s.subItemId}'),
+                    label: s.label,
+                    selected: line.scopePick == s.subItemId,
+                    onTap: () => onPickScope?.call(s.subItemId),
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              const Text(scopePickHelp, style: TextStyle(color: WmColors.textMuted, fontSize: 12.5)),
+            ],
             if (hasIssue) const Text('Check this item.', style: TextStyle(color: WmColors.danger, fontSize: 12.5)),
               ]),
             ),

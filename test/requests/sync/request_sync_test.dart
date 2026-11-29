@@ -9,6 +9,7 @@ import 'package:workmate/requests/domain/request_draft.dart';
 import 'package:workmate/requests/domain/request_failure.dart';
 import 'package:workmate/requests/domain/request_op.dart';
 import 'package:workmate/requests/sync/request_sync.dart';
+import 'package:workmate/scopes/data/scopes_remote.dart' show ScopesUnavailable;
 
 import '../request_fakes.dart';
 
@@ -56,6 +57,8 @@ void main() {
         ),
     ], t0);
   }
+
+  group('the scope pick op', () => _pickTests(() => db, () => remote, () => sync));
 
   RequestOp edit(String id, {String line = 'l1', double qty = 8, int base = 1, OpKind kind = OpKind.quantity}) =>
       RequestOp(opId: id, workerId: 'u1', kind: kind, createdAt: t0, requestId: 'r9', lineId: line, baseVersion: base, body: {'quantity': qty});
@@ -197,6 +200,129 @@ void main() {
     expect(requestPhotoPath(workerId: 'u1', requestId: 'r1', photoId: 'p1'), 'u1/r1/p1.jpg');
     expect(quantityParams('o', 'l', 3, 8), {'p_op': 'o', 'p_line': 'l', 'p_base_version': 3, 'p_quantity': 8.0});
     expect(attachParams('o', 'r', null, 'u1/r/p.jpg'), {'p_op': 'o', 'p_request': 'r', 'p_line': null, 'p_path': 'u1/r/p.jpg'});
+  });
+}
+
+/// The scope pick op (Work Readiness R2): a separate op after its submit.
+void _pickTests(
+  RequestsDb Function() db,
+  FakeRequestRemote Function() remote,
+  RequestSync Function() plainSync,
+) {
+  late FakeLineScopesRemote scopes;
+  late RequestSync withScopes;
+
+  setUp(() {
+    scopes = FakeLineScopesRemote();
+    withScopes = RequestSync(db: db(), remote: remote(), scopes: scopes);
+  });
+
+  RequestOp pick() => RequestOp(
+        opId: 'pk',
+        workerId: 'u1',
+        kind: OpKind.pickScopes,
+        createdAt: t0,
+        draftId: 'd1',
+        body: {
+          'client_op': 'sub',
+          'picks': [
+            {'position': 0, 'sub_item_id': 's-floor'},
+          ],
+        },
+      );
+
+  Future<void> queueWithPick() async {
+    final d = RequestDraft(id: 'd1', createdAt: t0, destination: site, lines: [
+      DraftLine.fromCatalog('x1', pipe).copyWith(quantity: '10'),
+    ]);
+    await db().queueDraft('u1', d, [
+      RequestOp(opId: 'sub', workerId: 'u1', kind: OpKind.submit, createdAt: t0, draftId: 'd1', body: submitPayload(d)),
+      pick(),
+    ], t0);
+  }
+
+  test("goes after its submit, with the submit's id as client_op and its own id kept for retries", () async {
+    await queueWithPick();
+    expect(await withScopes.drain('u1'), SyncResult.done);
+    expect(remote().calls, ['submit:sub']);
+    final call = scopes.pickCalls.single;
+    expect(call.opId, 'pk');
+    expect(call.clientOp, 'sub');
+    expect(call.picks.single.position, 0);
+    expect(call.picks.single.subItemId, 's-floor');
+    expect(call.workerId, 'u1', reason: 'never sent under another worker');
+    expect(await db().sendable('u1'), isEmpty);
+    expect(withScopes.settled, 2);
+  });
+
+  test('waits behind a submit that has not landed: no signal means no pick yet', () async {
+    await queueWithPick();
+    remote().writeError = const SocketException('down');
+    expect(await withScopes.drain('u1'), SyncResult.retry);
+    expect(scopes.pickCalls, isEmpty);
+    expect((await db().sendable('u1')).map((o) => o.opId), ['sub', 'pk']);
+    expect(await withScopes.drain('u1'), SyncResult.done);
+    expect(scopes.pickCalls, hasLength(1));
+  });
+
+  test("a refused submit never sends the pick, and shows only the submit's failure", () async {
+    await queueWithPick();
+    remote().writeError = Exception('DESTINATION_CLOSED');
+    expect(await withScopes.drain('u1'), SyncResult.done);
+    expect(scopes.pickCalls, isEmpty);
+    final failed = (await db().ops('u1')).where((o) => o.failedPermanently).map((o) => o.kind);
+    expect(failed, containsAll([OpKind.submit, OpKind.pickScopes]), reason: 'both leave with the draft, which goes back to editing');
+  });
+
+  test('NOT_FOUND drops the op silently: no failure, no retry', () async {
+    await queueWithPick();
+    scopes.pickError = Exception('NOT_FOUND');
+    expect(await withScopes.drain('u1'), SyncResult.done);
+    expect(scopes.pickCalls, hasLength(1));
+    expect(await db().ops('u1'), isEmpty, reason: 'gone, not marked failed');
+  });
+
+  test('a server without 0126 drops the op silently', () async {
+    await queueWithPick();
+    scopes.pickError = const ScopesUnavailable();
+    expect(await withScopes.drain('u1'), SyncResult.done);
+    expect(await db().ops('u1'), isEmpty);
+  });
+
+  for (final code in ['BAD_PICKS', 'BAD_OPERATION', 'NOT_A_REQUESTER']) {
+    test('$code drops the op without showing a failure', () async {
+      await queueWithPick();
+      scopes.pickError = Exception(code);
+      expect(await withScopes.drain('u1'), SyncResult.done);
+      expect(await db().ops('u1'), isEmpty);
+    });
+  }
+
+  test('no signal keeps it queued and retries with the same op id', () async {
+    await queueWithPick();
+    scopes.pickError = const SocketException('down');
+    expect(await withScopes.drain('u1'), SyncResult.retry);
+    expect((await db().sendable('u1')).single.opId, 'pk');
+    expect(await withScopes.drain('u1'), SyncResult.done);
+    expect(scopes.pickCalls.map((c) => c.opId), ['pk', 'pk']);
+    expect(await db().ops('u1'), isEmpty);
+  });
+
+  test('a pick that keeps failing unexpectedly is dropped in the end, never shown as a failure', () async {
+    await queueWithPick();
+    scopes.pickError = Exception('boom');
+    scopes.pickErrorSticky = true;
+    for (var i = 0; i < maxUnexpectedAttempts + 2; i++) {
+      await withScopes.drain('u1');
+    }
+    expect(await db().ops('u1'), isEmpty);
+  });
+
+  test('a sync without a scopes remote drops the pick rather than blocking the queue', () async {
+    await queueWithPick();
+    expect(await plainSync().drain('u1'), SyncResult.done);
+    expect(await db().ops('u1'), isEmpty);
+    expect(remote().calls, ['submit:sub']);
   });
 }
 

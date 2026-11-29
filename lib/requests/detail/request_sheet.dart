@@ -315,6 +315,7 @@ String? _lineName(RequestEntry e, RequestOp op) =>
 
 String _opLabel(RequestOp op, String? item) => switch (op.kind) {
       OpKind.submit => 'Sending the request',
+      OpKind.pickScopes => 'Telling the office the scope',
       OpKind.photo => item == null ? 'A photo' : 'A photo of $item',
       OpKind.quantity => 'Changing ${item ?? 'an item'} to ${formatQuantity(op.quantity ?? 0)}',
       OpKind.cancelLine => 'Cancelling ${item ?? 'an item'}',

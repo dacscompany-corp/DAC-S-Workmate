@@ -14,6 +14,7 @@ import '../domain/request_draft.dart';
 import '../domain/request_models.dart';
 import '../domain/request_op.dart';
 import '../domain/request_status.dart';
+import '../domain/scope_pick.dart';
 import 'request_remote.dart';
 import 'requests_api.dart';
 import 'requests_db.dart';
@@ -103,6 +104,20 @@ class RequestRepository implements RequestsApi {
     }
   }
 
+  /// The scopes the phone last read, for the scope pick on New request: a cache
+  /// read only, so it works with no signal and never fails the screen.
+  @override
+  Future<List<FolderScopes>> folderScopes() async {
+    final w = currentWorkerId();
+    if (w.isEmpty) return const [];
+    try {
+      return [for (final x in await db.folderScopes(w)) FolderScopes.fromJson(x)];
+    } catch (e) {
+      debugPrint('Work Readiness scopes not read: $e');
+      return const [];
+    }
+  }
+
   // ── drafts ─────────────────────────────────────────────────────────────
 
   @override
@@ -152,8 +167,25 @@ class RequestRepository implements RequestsApi {
     if (issues.isNotEmpty) throw DraftInvalid(issues);
     final w = _worker();
     final at = _now();
+    final submit = RequestOp(opId: _newId(), workerId: w, kind: OpKind.submit, createdAt: at, draftId: draft.id, body: submitPayload(draft));
+    // A pick still must fit what the phone last read; one that no longer does is
+    // left for the office. The submit never carries it.
+    final picks = scopePicksOf(await folderScopes(), draft);
     final ops = <RequestOp>[
-      RequestOp(opId: _newId(), workerId: w, kind: OpKind.submit, createdAt: at, draftId: draft.id, body: submitPayload(draft)),
+      submit,
+      if (picks.isNotEmpty)
+        RequestOp(
+          opId: _newId(),
+          workerId: w,
+          kind: OpKind.pickScopes,
+          createdAt: at,
+          draftId: draft.id,
+          // client_op is the id pr_submit_request files as pr_requests.client_op_id.
+          body: {
+            'client_op': submit.opId,
+            'picks': [for (final p in picks) {'position': p.position, 'sub_item_id': p.subItemId}],
+          },
+        ),
       for (var i = 0; i < draft.lines.length; i++)
         for (final p in draft.lines[i].photos)
           RequestOp(

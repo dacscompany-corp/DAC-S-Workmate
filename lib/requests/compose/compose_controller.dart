@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart';
 
+import '../../scopes/domain/folder_scopes.dart';
 import '../data/requests_api.dart';
 import '../domain/request_draft.dart';
 import '../domain/request_failure.dart';
 import '../domain/request_models.dart';
+import '../domain/scope_pick.dart';
 
 /// One draft being written. Every change is saved on the phone at once, so
 /// closing the app or losing signal never loses a typed item (spec §4E).
@@ -16,6 +18,8 @@ class ComposeController extends ChangeNotifier {
   RequestDraft _draft;
   RequestReferences? _refs;
   RequestFailure? _refsFailure;
+  List<FolderScopes> _folderScopes = const [];
+  bool _scopesLoaded = false;
   bool _loading = true;
   List<DraftIssue> _issues = const [];
   bool _sending = false;
@@ -56,9 +60,34 @@ class ComposeController extends ChangeNotifier {
     } catch (e) {
       _refsFailure = RequestFailure.of(e);
     } finally {
+      await _loadScopes();
       _loading = false;
       _notify();
     }
+  }
+
+  /// The project scopes saved on the phone: a cache read that never fails the
+  /// screen. Until they are read a pick is never judged (it would look unfit).
+  Future<void> _loadScopes() async {
+    try {
+      _folderScopes = await _api.folderScopes();
+      _scopesLoaded = true;
+    } catch (_) {
+      // No scopes: no pick offered; a saved pick is kept until the next change.
+    }
+  }
+
+  /// Work Readiness: the scopes that fit [line] where it is going. One fit is
+  /// shown as picked for the worker, several are offered, none shows nothing.
+  List<ScopeOption> scopeFits(DraftLine line) => scopeFitsFor(_folderScopes, _draft, line);
+
+  /// Picks [subItemId] for the item, or clears the pick (null). A scope that is
+  /// not one of several fits is refused.
+  Future<void> setScopePick(String lineId, String? subItemId) {
+    final line = _draft.lines.where((l) => l.id == lineId).firstOrNull;
+    if (line == null) return Future.value();
+    if (subItemId != null && !canPickScope(scopeFits(line), subItemId)) return Future.value();
+    return putLine(line.copyWith(scopePick: subItemId));
   }
 
   /// A team the worker is no longer in (missing from a FRESH list; a cached
@@ -114,11 +143,12 @@ class ComposeController extends ChangeNotifier {
   Future<void> setNote(String note) => _change(_draft.copyWith(note: note));
 
   Future<void> _change(RequestDraft next) async {
-    _draft = next;
+    // A pick that no longer fits (new work, team or item) is dropped with the change.
+    _draft = _scopesLoaded ? next.copyWith(lines: [for (final l in next.lines) withValidPick(_folderScopes, next, l)]) : next;
     _issues = const [];
     _sendFailure = null;
     _notify();
-    await _api.saveDraft(next);
+    await _api.saveDraft(_draft);
   }
 
   /// True once the draft is queued (the screen then closes). False when

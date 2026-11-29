@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:workmate/requests/domain/request_draft.dart';
 import 'package:workmate/requests/domain/request_failure.dart';
 import 'package:workmate/requests/domain/request_models.dart';
 import 'package:workmate/requests/requests_services.dart';
+import 'package:workmate/scopes/domain/folder_scopes.dart';
 import 'package:workmate/ui/theme.dart';
 import 'package:workmate/ui/wm_chips.dart';
 import 'package:workmate/ui/wm_sheet.dart';
@@ -111,6 +113,116 @@ void main() {
       final c = ComposeController(api: api, draft: api.newDraft());
       await c.load();
       expect(c.refsFailure, RequestFailure.sessionExpired);
+    });
+  });
+
+  group('ComposeController: the scope pick', () {
+    DraftLine pipeLine({String? pick}) => DraftLine.fromCatalog('x1', pipe).copyWith(quantity: '4', scopePick: pick);
+    ComposeController composeAt({Destination dest = site}) =>
+        ComposeController(api: api, draft: api.newDraft().copyWith(destination: dest));
+
+    test('fits come from the project scopes saved on the phone, for the chosen destination and team', () async {
+      api.folders = [siteScopes, fenceScopes];
+      final c = composeAt();
+      await c.load();
+      final line = pipeLine();
+      expect(c.scopeFits(line).map((s) => s.label), ['Wall Works', 'Floor Works']);
+      await c.setTeam(masonry);
+      expect(c.scopeFits(line).map((s) => s.label), ['Wall Works'], reason: 'the team narrows it to one');
+      await c.setDestination(fence);
+      expect(c.scopeFits(line), isEmpty, reason: 'nothing fits on the fence');
+    });
+
+    test('no scopes saved (Work Readiness off, never read, or no 0126): nothing fits, and a pick is refused', () async {
+      final c = composeAt();
+      await c.load();
+      await c.putLine(pipeLine());
+      expect(c.scopeFits(c.draft.lines.single), isEmpty);
+      await c.setScopePick('x1', 's-wall');
+      expect(c.draft.lines.single.scopePick, isNull);
+    });
+
+    test('a tool never carries a pick', () async {
+      api.folders = [siteScopes];
+      final c = composeAt();
+      await c.load();
+      final tool = DraftLine.fromCatalog('x2', drill).copyWith(quantity: '1');
+      await c.putLine(tool);
+      expect(c.scopeFits(tool), isEmpty);
+      await c.setScopePick('x2', 's-wall');
+      expect(c.draft.lines.single.scopePick, isNull);
+    });
+
+    test('a pick is set, saved on the phone at once, and cleared', () async {
+      api.folders = [siteScopes];
+      final c = composeAt();
+      await c.load();
+      await c.putLine(pipeLine());
+      await c.setScopePick('x1', 's-floor');
+      expect(c.draft.lines.single.scopePick, 's-floor');
+      expect(api.savedDrafts.values.single.lines.single.scopePick, 's-floor');
+      await c.setScopePick('x1', null);
+      expect(c.draft.lines.single.scopePick, isNull);
+    });
+
+    test('a pick that is not one of the fits is refused', () async {
+      api.folders = [siteScopes];
+      final c = composeAt();
+      await c.load();
+      await c.putLine(pipeLine());
+      await c.setScopePick('x1', 's-other');
+      expect(c.draft.lines.single.scopePick, isNull);
+    });
+
+    test('a pick that no longer fits after a new team or destination is dropped', () async {
+      api.folders = [siteScopes, fenceScopes];
+      final c = composeAt();
+      await c.load();
+      await c.putLine(pipeLine());
+      await c.setScopePick('x1', 's-floor');
+      await c.setTeam(masonry); // the team fits only Wall Works
+      expect(c.draft.lines.single.scopePick, isNull, reason: 'Floor Works is no longer a fit');
+      await c.setTeam(null);
+      await c.setScopePick('x1', 's-wall');
+      await c.setDestination(fence);
+      expect(c.draft.lines.single.scopePick, isNull, reason: 'another work, no fits');
+      expect(api.savedDrafts.values.single.lines.single.scopePick, isNull);
+    });
+
+    test('a pick that still fits stays when the team changes', () async {
+      api.folders = [
+        FolderScopes(workFolderId: 'f1', scopes: const [wallScope, floorScope], teams: const {'t1': ['s-wall', 's-floor']}, position: const ['s-wall', 's-floor', 's-x']),
+      ];
+      final c = composeAt();
+      await c.load();
+      await c.putLine(pipeLine());
+      await c.setScopePick('x1', 's-floor');
+      await c.setTeam(masonry);
+      expect(c.draft.lines.single.scopePick, 's-floor');
+    });
+
+    test('with only one fit there is nothing to pick: the server tags it, so no pick is kept', () async {
+      api.folders = [siteScopes];
+      final c = ComposeController(api: api, draft: api.newDraft().copyWith(destination: site, teamId: 't1', teamName: 'Masonry A'));
+      await c.load();
+      await c.putLine(pipeLine());
+      await c.setScopePick('x1', 's-wall');
+      expect(c.draft.lines.single.scopePick, isNull);
+    });
+
+    test('a pick survives a draft save and reload', () {
+      final d = api.newDraft().copyWith(destination: site, lines: [pipeLine(pick: 's-floor')]);
+      final back = RequestDraft.fromJson(Map<String, dynamic>.from(jsonDecode(jsonEncode(d.toJson())) as Map));
+      expect(back.lines.single.scopePick, 's-floor');
+      expect(d.toJson()['lines'], [containsPair('scope_pick', 's-floor')]);
+      expect(RequestDraft.fromJson({'id': 'd', 'created_at': '2026-10-05T01:00:00Z', 'lines': [{'id': 'x', 'kind': 'material'}]}).lines.single.scopePick,
+          isNull, reason: 'a draft saved before this change loads as before');
+    });
+
+    test('the pick never changes what pr_submit_request is sent', () {
+      final plain = submitPayload(api.newDraft().copyWith(destination: site, lines: [pipeLine()]));
+      final picked = submitPayload(api.newDraft().copyWith(destination: site, lines: [pipeLine(pick: 's-floor')]));
+      expect(picked['lines'], plain['lines']);
     });
   });
 
@@ -585,6 +697,76 @@ void main() {
       await tester.pumpAndSettle();
       expect(selected('item-kind-material'), isTrue);
       expect(selected('item-kind-tool'), isFalse);
+    });
+
+    group('the scope pick', () {
+      final item = DraftLine.fromCatalog('x1', pipe).copyWith(quantity: '4');
+      RequestDraft draft({String? teamId, Destination dest = site, DraftLine? line}) =>
+          api.newDraft().copyWith(destination: dest, teamId: teamId, teamName: teamId == null ? null : 'Masonry A', lines: [line ?? item]);
+
+      testWidgets('one fit: "Scope: Wall Works · picked for you", no question and no chips', (tester) async {
+        api.folders = [siteScopes];
+        await show(tester, draft(teamId: 't1'), []);
+        expect(find.text('Scope: Wall Works · picked for you'), findsOneWidget);
+        expect(find.text('Which scope is this for?'), findsNothing);
+        expect(find.byKey(const Key('scope-pick-s-wall')), findsNothing);
+      });
+
+      testWidgets('several fits: the question, one chip each, and the "Not sure?" help', (tester) async {
+        api.folders = [siteScopes];
+        await show(tester, draft(), []);
+        expect(find.text('Which scope is this for?'), findsOneWidget);
+        expect(find.byKey(const Key('scope-pick-s-wall')), findsOneWidget);
+        expect(find.byKey(const Key('scope-pick-s-floor')), findsOneWidget);
+        expect(find.text('Wall Works'), findsOneWidget);
+        expect(find.text('Floor Works'), findsOneWidget);
+        expect(find.text('Not sure? Leave it — the office picks.'), findsOneWidget);
+        expect(find.textContaining('picked for you'), findsNothing);
+      });
+
+      testWidgets('a chip picks, a second tap on it clears, another chip replaces it', (tester) async {
+        api.folders = [siteScopes];
+        await show(tester, draft(), []);
+        bool selected(String id) => tester.widget<WmChoiceChip>(find.byKey(Key('scope-pick-$id'))).selected;
+        String? saved() => api.savedDrafts.values.single.lines.single.scopePick;
+        await tester.tap(find.byKey(const Key('scope-pick-s-wall')));
+        await tester.pumpAndSettle();
+        expect(selected('s-wall'), isTrue);
+        expect(saved(), 's-wall');
+        await tester.tap(find.byKey(const Key('scope-pick-s-floor')));
+        await tester.pumpAndSettle();
+        expect(selected('s-wall'), isFalse);
+        expect(selected('s-floor'), isTrue);
+        expect(saved(), 's-floor');
+        await tester.tap(find.byKey(const Key('scope-pick-s-floor')));
+        await tester.pumpAndSettle();
+        expect(selected('s-floor'), isFalse);
+        expect(saved(), isNull);
+      });
+
+      testWidgets('a saved pick shows selected when the draft is reopened', (tester) async {
+        api.folders = [siteScopes];
+        await show(tester, draft(line: item.copyWith(scopePick: 's-floor')), [], resumed: true);
+        expect(tester.widget<WmChoiceChip>(find.byKey(const Key('scope-pick-s-floor'))).selected, isTrue);
+      });
+
+      testWidgets('no fits: nothing about scope shows', (tester) async {
+        api.folders = [siteScopes, fenceScopes];
+        await show(tester, draft(dest: fence), []);
+        expect(find.textContaining('cope'), findsNothing);
+      });
+
+      testWidgets('a tool line shows no scope', (tester) async {
+        api.folders = [siteScopes];
+        await show(tester, draft(line: DraftLine.fromCatalog('x2', drill).copyWith(quantity: '1')), []);
+        expect(find.textContaining('cope'), findsNothing);
+      });
+
+      testWidgets('no project scopes (server without 0126, or never read): the item card is as before', (tester) async {
+        await show(tester, draft(), []);
+        expect(find.textContaining('cope'), findsNothing);
+        expect(find.text('PVC pipe'), findsOneWidget);
+      });
     });
   });
 }

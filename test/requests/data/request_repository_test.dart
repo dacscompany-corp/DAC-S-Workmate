@@ -354,4 +354,60 @@ void main() {
       expect(v.folderScopes, isEmpty);
     });
   });
+
+  group('the scope pick', () {
+    RequestDraft twoLines({String? pick}) => repo.newDraft().copyWith(destination: site, lines: [
+          DraftLine.fromCatalog('x1', pipe).copyWith(quantity: '10'),
+          DraftLine.fromCatalog('x2', pipe).copyWith(quantity: '2', scopePick: pick),
+        ]);
+
+    Future<void> cacheScopes([FolderScopes f = siteScopes]) => db.replaceFolderScopes('u1', [f.toJson()]);
+
+    test("a pick queues the pick op right after its submit, carrying the submit's own id and the line position", () async {
+      await cacheScopes();
+      await repo.send(twoLines(pick: 's-floor'));
+      final queue = await db.sendable('u1');
+      expect(queue.map((o) => o.kind), [OpKind.submit, OpKind.pickScopes]);
+      final pick = queue[1];
+      expect(pick.body['client_op'], queue.first.opId, reason: 'the id pr_submit_request files as client_op_id');
+      expect(pick.body['picks'], [
+        {'position': 1, 'sub_item_id': 's-floor'},
+      ]);
+      expect(pick.draftId, queue.first.draftId);
+      expect(pick.opId, isNot(queue.first.opId), reason: 'its own, stable id for retries');
+    });
+
+    test('the pick op sits before the photos', () async {
+      await cacheScopes();
+      final d = twoLines(pick: 's-floor');
+      await repo.send(d.copyWith(lines: [d.lines[0].copyWith(photos: ['/p/a.jpg']), d.lines[1]]));
+      expect((await db.sendable('u1')).map((o) => o.kind), [OpKind.submit, OpKind.pickScopes, OpKind.photo]);
+    });
+
+    test('no pick: no op', () async {
+      await cacheScopes();
+      await repo.send(twoLines());
+      expect((await db.sendable('u1')).map((o) => o.kind), [OpKind.submit]);
+    });
+
+    test('a pick the saved scopes no longer allow is not sent (and the request still is)', () async {
+      await cacheScopes(const FolderScopes(workFolderId: 'f1', scopes: [wallScope, floorScope], position: ['s-wall']));
+      await repo.send(twoLines(pick: 's-floor'));
+      expect((await db.sendable('u1')).map((o) => o.kind), [OpKind.submit]);
+    });
+
+    test('no saved scopes at all: no op, and the submit payload is unchanged', () async {
+      final d = twoLines(pick: 's-floor');
+      await repo.send(d);
+      final queue = await db.sendable('u1');
+      expect(queue.map((o) => o.kind), [OpKind.submit]);
+      expect(queue.first.body, submitPayload(d));
+    });
+
+    test('the draft kept for the list still carries the pick', () async {
+      await cacheScopes();
+      await repo.send(twoLines(pick: 's-floor'));
+      expect((await db.drafts('u1', queued: true)).single.lines[1].scopePick, 's-floor');
+    });
+  });
 }

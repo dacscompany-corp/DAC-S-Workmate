@@ -132,6 +132,9 @@ class FakeRequestsApi implements RequestsApi {
   Object? refsError;
   Completer<void>? refsGate;
   RequestsView view = const RequestsView(entries: []);
+
+  /// The project scopes the phone last read (Work Readiness).
+  List<FolderScopes> folders = [];
   Object? viewError;
   Completer<void>? viewGate;
   int viewReads = 0;
@@ -190,6 +193,9 @@ class FakeRequestsApi implements RequestsApi {
     sent.add(draft);
     savedDrafts.remove(draft.id);
   }
+
+  @override
+  Future<List<FolderScopes>> folderScopes() async => folders;
 
   @override
   Future<RequestsView> myRequests() async {
@@ -267,7 +273,22 @@ class FakeLineScopesRemote implements ScopesRemote {
   }
 
   @override
-  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks) async {}
+  Future<void> pickScopes(String opId, String clientOpId, List<ScopePick> picks, {String? workerId}) async {
+    pickCalls.add((opId: opId, clientOp: clientOpId, picks: picks, workerId: workerId));
+    final e = pickError;
+    if (e != null) {
+      if (!pickErrorSticky) pickError = null;
+      throw e;
+    }
+  }
+
+  /// Every wr_pick_scopes call, in order.
+  final pickCalls = <({String opId, String clientOp, List<ScopePick> picks, String? workerId})>[];
+
+  /// Thrown by the next pick (then cleared), or by every one while [pickErrorSticky].
+  Object? pickError;
+  bool pickErrorSticky = false;
+
   @override
   Future<TeamScopesView> teamScopes() async => const TeamScopesView.empty();
   @override
@@ -281,3 +302,17 @@ Map<String, dynamic> scopeLineDoc(String id, {bool arranged = false, bool cancel
   final portion = Map<String, dynamic>.from((base['portions'] as List).first as Map)..['arranged'] = arranged;
   return {...base, 'id': id, 'description': 'Item $id', 'portions': [portion], 'status': cancelled ? 'cancelled' : 'open'};
 }
+
+/// Project f1's scopes for the scope pick: "Just me" fits two (the position's),
+/// the Masonry A team fits one.
+const wallScope = ScopeOption(subItemId: 's-wall', label: 'Wall Works');
+const floorScope = ScopeOption(subItemId: 's-floor', label: 'Floor Works');
+const siteScopes = FolderScopes(
+  workFolderId: 'f1',
+  scopes: [wallScope, floorScope],
+  teams: {'t1': ['s-wall']},
+  position: ['s-wall', 's-floor'],
+);
+
+/// Project f9 (the fence): nothing fits.
+const fenceScopes = FolderScopes(workFolderId: 'f9', scopes: [wallScope]);
