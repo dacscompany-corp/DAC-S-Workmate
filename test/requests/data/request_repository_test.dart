@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -236,15 +237,80 @@ void main() {
       expect(v.folderScopes.single.fitsFor(null), ['s-wall']);
     });
 
-    test('the cache survives a restart: no signal reads the last answers', () async {
-      await withScopes.myRequests();
+    test('the cache survives a restart: the database file is closed and reopened', () async {
+      final file = '${dir.path}/restart.db';
+      var fileDb = await RequestsDb.open(databaseFactoryFfi, file, singleInstance: false);
+      RequestRepository over(RequestsDb d) => RequestRepository(
+            db: d,
+            remote: remote,
+            device: FakeDevice(),
+            scheduler: FakeScheduler(),
+            currentWorkerId: () => worker,
+            photoDir: () async => dir,
+            scopes: scopes,
+            now: () => DateTime.utc(2026, 10, 5, 2),
+            newId: () => 'id${++ids}',
+          );
+      await over(fileDb).myRequests();
+      await fileDb.close();
+      fileDb = await RequestsDb.open(databaseFactoryFfi, file, singleInstance: false);
+      addTearDown(fileDb.close);
       scopes.error = const SocketException('down');
       remote.requestsError = const SocketException('down');
-      final restarted = build(); // a new repository over the same database
-      final v = await restarted.myRequests();
+      final v = await over(fileDb).myRequests();
       expect(v.fromCache, isTrue);
       expect(v.lineScopes['l1']?.scopeName, 'Wall Works');
       expect(v.folderScopes.single.scopes.single.label, 'Wall Works');
+    });
+
+    test('no signal for the scopes keeps the saved ones', () async {
+      await withScopes.myRequests();
+      scopes.error = const SocketException('down');
+      final v = await withScopes.myRequests();
+      expect(v.lineScopes['l1']?.onHold, isTrue);
+      expect(v.error, isNull);
+    });
+
+    test('a list read that fails returns at once, without waiting for a hanging scope read', () async {
+      await withScopes.myRequests();
+      scopes.gate = Completer<void>(); // never completes
+      remote.requestsError = const SocketException('down');
+      final v = await withScopes.myRequests().timeout(const Duration(seconds: 2));
+      expect(v.fromCache, isTrue);
+      expect(v.lineScopes['l1']?.onHold, isTrue, reason: 'the saved scopes');
+      expect(scopes.reads, greaterThanOrEqualTo(4), reason: 'the scope reads started beside the list read');
+    });
+
+    test('a hanging scope read that later fails raises nothing unhandled', () async {
+      await withScopes.myRequests();
+      final gate = scopes.gate = Completer<void>();
+      scopes.error = StateError('late');
+      remote.requestsError = const SocketException('down');
+      await withScopes.myRequests();
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+    });
+
+    test('line states fresh while the project scopes fail: the fresh half is kept and cached', () async {
+      await withScopes.myRequests();
+      scopes
+        ..states = {'l1': const LineScope(state: 'now', why: 'started', scopeName: 'Wall Works')}
+        ..foldersError = StateError('contract drift');
+      final v = await withScopes.myRequests();
+      expect(v.lineScopes['l1']?.onHold, isFalse);
+      expect(v.folderScopes.single.workFolderId, 'f1', reason: 'the older project scopes');
+      expect((await db.lineScopes('u1'))['l1']?['state'], 'now');
+    });
+
+    test('a worker change during the reads writes nothing', () async {
+      final gate = scopes.gate = Completer<void>();
+      final f = withScopes.myRequests();
+      await Future<void>.delayed(Duration.zero);
+      worker = 'u2';
+      gate.complete();
+      await f;
+      expect(await db.lineScopes('u1'), isEmpty);
+      expect(await db.lineScopes('u2'), isEmpty);
     });
 
     test('a missing server function shows nothing new and no error', () async {
@@ -255,11 +321,15 @@ void main() {
       expect(v.error, isNull);
     });
 
-    test('a missing server function keeps the last good values', () async {
+    test('a missing server function clears the saved scopes too', () async {
       await withScopes.myRequests();
       scopes.error = const ScopesUnavailable();
       final v = await withScopes.myRequests();
-      expect(v.lineScopes['l1']?.onHold, isTrue);
+      expect(v.lineScopes, isEmpty);
+      expect(await db.lineScopes('u1'), isEmpty);
+      expect(await db.folderScopes('u1'), isEmpty);
+      scopes.error = const SocketException('down');
+      expect((await withScopes.myRequests()).lineScopes, isEmpty, reason: 'nothing left to serve offline');
       expect(v.error, isNull);
     });
 

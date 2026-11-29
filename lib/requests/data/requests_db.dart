@@ -278,6 +278,23 @@ class RequestsDb {
         }
       });
 
+  /// Both caches in one transaction; a null half is left as it was.
+  Future<void> replaceScopes(String workerId, {Map<String, Map<String, dynamic>>? lines, List<Map<String, dynamic>>? folders}) =>
+      _db.transaction((txn) async {
+        if (lines != null) {
+          await txn.delete('line_scopes', where: 'worker_id = ?', whereArgs: [workerId]);
+          for (final e in lines.entries) {
+            await txn.insert('line_scopes', {'worker_id': workerId, 'line_id': e.key, 'json': jsonEncode(e.value)});
+          }
+        }
+        if (folders != null) {
+          await txn.delete('folder_scopes', where: 'worker_id = ?', whereArgs: [workerId]);
+          for (final f in folders) {
+            await txn.insert('folder_scopes', {'worker_id': workerId, 'work_folder_id': f['work_folder_id']! as String, 'json': jsonEncode(f)});
+          }
+        }
+      });
+
   Future<Map<String, Map<String, dynamic>>> lineScopes(String workerId) async => {
         for (final m in await _db.query('line_scopes', where: 'worker_id = ?', whereArgs: [workerId]))
           m['line_id']! as String: Map<String, dynamic>.from(jsonDecode(m['json']! as String) as Map),

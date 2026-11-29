@@ -1,5 +1,6 @@
 import '../../attendance/ui/attendance_copy.dart' show Bilingual;
 import '../../purchasing/domain/pur_failure.dart' show PurFailure;
+import '../domain/held_scopes.dart';
 import '../domain/line_scope.dart';
 import '../domain/team_scope.dart';
 
@@ -91,32 +92,20 @@ const needsSignalSheet = Bilingual('Needs signal', 'Kailangan ng signal.');
 
 // ── the worker's request: scope per item ─────────────────────────────────
 
-/// The lines of a request that are on hold (cancelled lines never are).
-List<LineScope> heldLines(Iterable<(String id, bool cancelled)> lines, Map<String, LineScope> states) => [
-      for (final (id, cancelled) in lines)
-        if (!cancelled && (states[id]?.onHold ?? false)) states[id]!,
-    ];
-
-Set<String> _scopeNames(List<LineScope> held) => {
-      for (final h in held)
-        if (h.why == 'not_started' && (h.scopeName ?? '').isNotEmpty) h.scopeName!,
-    };
-
-/// The list card's chip: "{n} on hold · {scope}"; with several scopes (or
-/// none named yet) just "{n} on hold". Null when nothing is on hold.
+/// The list card's chip: "{n} on hold · {scope}" when every counted line
+/// waits for the same scope, else "{n} on hold". Null when none is on hold.
 String? onHoldChip(List<LineScope> held) {
   if (held.isEmpty) return null;
-  final names = _scopeNames(held);
-  return names.length == 1 ? '${held.length} on hold · ${names.single}' : '${held.length} on hold';
+  final scope = sharedHeldScope(held);
+  return scope == null ? '${held.length} on hold' : '${held.length} on hold · $scope';
 }
 
 const whyOnHoldTitle = 'Why on hold?';
 
-/// The box under the head of a request with items on hold.
-String whyOnHoldBody(List<LineScope> held) {
-  final names = _scopeNames(held);
-  final tail = "You don't need to send the request again.";
-  return names.length == 1
-      ? 'The office buys these once ${names.single} starts. Your team leader or the office starts it. $tail'
-      : 'The office buys these once their scopes start. Your team leader or the office starts them. $tail';
+/// The box under the head of a request: only when the held lines wait for one
+/// scope (with several, each line already says which). Null otherwise.
+String? whyOnHoldBody(List<LineScope> held) {
+  final scope = sharedHeldScope(held);
+  if (scope == null) return null;
+  return "The office buys these once $scope starts. Your team leader or the office starts it. You don't need to send the request again.";
 }

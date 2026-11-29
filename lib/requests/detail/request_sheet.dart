@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../attendance/ui/attendance_copy.dart';
 import '../../attendance/ui/formats.dart';
+import '../../scopes/domain/held_scopes.dart';
 import '../../scopes/ui/scopes_copy.dart';
 import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
@@ -195,8 +196,9 @@ class RequestSheet extends StatelessWidget {
 
   /// "Why on hold?" - only while an open item waits for its scope to start.
   List<Widget> _whyOnHold(RemoteRequest r) {
-    final held = heldLines([for (final l in r.lines) (l.id, l.cancelled)], controller.lineScopes);
-    if (held.isEmpty) return const [];
+    final held = heldLines([for (final l in r.lines) (l.id, lineStillToBuy(l))], controller.lineScopes);
+    final body = whyOnHoldBody(held);
+    if (body == null) return const [];
     return [
       Container(
         key: const Key('why-on-hold'),
@@ -211,7 +213,7 @@ class RequestSheet extends StatelessWidget {
             Text(whyOnHoldTitle, style: TextStyle(fontWeight: FontWeight.w800, color: WmColors.brown)),
           ]),
           const SizedBox(height: 4),
-          Text(whyOnHoldBody(held), style: const TextStyle(fontSize: 13.5, color: WmColors.brown)),
+          Text(body, style: const TextStyle(fontSize: 13.5, color: WmColors.brown)),
         ]),
       ),
     ];
@@ -221,9 +223,11 @@ class RequestSheet extends StatelessWidget {
   Widget? _scopeLine(RemoteLine l) {
     if (l.cancelled) return null;
     final s = controller.lineScopes[l.id];
-    final text = s?.scopeLine();
-    if (s == null || text == null) return null;
-    final hold = s.onHold;
+    if (s == null) return null;
+    // Only an open line waiting for its scope is "on hold"; an arranged one just names it.
+    final hold = lineStillToBuy(l) && s.onHold && s.why == 'not_started';
+    final text = hold || s.why != 'not_started' ? s.scopeLine() : 'Scope: ${s.scopeName ?? ''}';
+    if (text == null) return null;
     final color = hold ? WmColors.brown : WmColors.textMuted;
     return Padding(
       key: Key('line-scope-${l.id}'),

@@ -132,6 +132,41 @@ void main() {
       expect(tester.widget<Text>(chip).style?.color, WmColors.brown);
     });
 
+    RequestEntry withLines(List<Map<String, dynamic>> lines) =>
+        RequestEntry(state: SyncState.received, remote: RemoteRequest.fromJson(requestDoc(lines: lines)));
+
+    testWidgets('the chip is a pill: tint, 999 radius, pause icon', (tester) async {
+      api.view = RequestsView(entries: [remote('r1', SyncState.received)], lineScopes: const {'l1': hold});
+      await show(tester);
+      final pill = tester.widget<Container>(find.byKey(const Key('hold-chip-r1')));
+      final deco = pill.decoration! as BoxDecoration;
+      expect(deco.color, WmColors.brownTint);
+      expect(deco.borderRadius, BorderRadius.circular(999));
+      expect(find.descendant(of: find.byKey(const Key('hold-chip-r1')), matching: find.byIcon(Icons.pause_circle)), findsOneWidget);
+    });
+
+    testWidgets('cancelled and arranged lines are not counted', (tester) async {
+      api.view = RequestsView(
+        entries: [withLines([scopeLineDoc('l1'), scopeLineDoc('l2', cancelled: true), scopeLineDoc('l3', arranged: true)])],
+        lineScopes: const {'l1': hold, 'l2': hold, 'l3': hold},
+      );
+      await show(tester);
+      expect(find.text('1 on hold · Wall Works'), findsOneWidget);
+    });
+
+    testWidgets('a line waiting for a scope pick is not counted; none counted means no chip', (tester) async {
+      api.view = RequestsView(
+        entries: [withLines([scopeLineDoc('l1'), scopeLineDoc('l2')])],
+        lineScopes: const {'l1': hold, 'l2': LineScope(state: 'hold', why: 'needs_scope')},
+      );
+      await show(tester);
+      expect(find.text('1 on hold · Wall Works'), findsOneWidget);
+      api.view = RequestsView(entries: [withLines([scopeLineDoc('l1')])], lineScopes: const {'l1': LineScope(state: 'hold', why: 'pick_scope')});
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('on hold'), findsNothing);
+    });
+
     testWidgets('several scopes: "{n} on hold" alone', (tester) async {
       final doc = requestDoc(id: 'r1', lines: [
         for (final (i, id) in ['l1', 'l2'].indexed)

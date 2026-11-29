@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../attendance/device/device_bridge.dart';
 import '../../attendance/domain/event_id.dart';
 import '../../attendance/sync/upload_scheduler.dart';
@@ -173,6 +175,8 @@ class RequestRepository implements RequestsApi {
   @override
   Future<RequestsView> myRequests() async {
     final w = _worker();
+    // The scope reads start now, beside the list read, never after it.
+    final scopeReads = _startScopeReads();
     List<Map<String, dynamic>>? docs;
     Object? error;
     DateTime? fetchedAt;
@@ -232,7 +236,8 @@ class RequestRepository implements RequestsApi {
     }
 
     entries.sort((a, b) => b.sortTime.compareTo(a.sortTime));
-    final (lineScopes, folderScopes) = await _scopeReads(w);
+    // A failed list read serves the saved scopes at once, without waiting for reads in flight.
+    final (lineScopes, folderScopes) = await _scopeView(w, scopeReads, wait: error == null);
     return RequestsView(
       entries: entries,
       fetchedAt: fetchedAt,
@@ -243,27 +248,64 @@ class RequestRepository implements RequestsApi {
     );
   }
 
-  /// The line states and project scopes: fresh (and cached) when the server
-  /// answers, the last good copy when it cannot (no signal) or has no 0126
-  /// yet. Never an error: a failing scope read must not fail the list.
-  Future<(Map<String, LineScope>, List<FolderScopes>)> _scopeReads(String w) async {
-    final remote = scopes;
-    if (remote == null) return (const <String, LineScope>{}, const <FolderScopes>[]);
+  /// Both scope reads, started together. Each is guarded, so a read nobody
+  /// waits for any more can never raise an unhandled error.
+  ({Future<_Read<Map<String, LineScope>>> states, Future<_Read<List<FolderScopes>>> folders})? _startScopeReads() {
+    final r = scopes;
+    if (r == null) return null;
+    return (states: _guard('line states', r.myLineStates), folders: _guard('project scopes', r.myScopes));
+  }
+
+  Future<_Read<T>> _guard<T>(String what, Future<T> Function() read) async {
     try {
-      final states = await remote.myLineStates();
-      final folders = await remote.myScopes();
-      await db.replaceLineScopes(w, {for (final e in states.entries) e.key: e.value.toJson()});
-      await db.replaceFolderScopes(w, [for (final f in folders) f.toJson()]);
-      return (states, folders);
-    } catch (_) {
-      try {
-        return (
-          {for (final e in (await db.lineScopes(w)).entries) e.key: LineScope.fromJson(e.value)},
-          [for (final f in await db.folderScopes(w)) FolderScopes.fromJson(f)],
-        );
-      } catch (_) {
-        return (const <String, LineScope>{}, const <FolderScopes>[]);
+      return _Read.ok(await read());
+    } on ScopesUnavailable {
+      return _Read.unavailable();
+    } catch (e) {
+      debugPrint('Work Readiness $what not read: $e');
+      return _Read.failed();
+    }
+  }
+
+  /// The line states and project scopes. Fresh (and cached) when the server
+  /// answers; the cached copy for a half that failed or when [wait] is false;
+  /// nothing (and the cache cleared) when the server has no 0126. Never an
+  /// error: a failing scope read must not fail the list.
+  Future<(Map<String, LineScope>, List<FolderScopes>)> _scopeView(
+    String w,
+    ({Future<_Read<Map<String, LineScope>>> states, Future<_Read<List<FolderScopes>>> folders})? reads, {
+    required bool wait,
+  }) async {
+    const none = (<String, LineScope>{}, <FolderScopes>[]);
+    if (reads == null) return none;
+    _Read<Map<String, LineScope>>? s;
+    _Read<List<FolderScopes>>? f;
+    if (wait) {
+      s = await reads.states;
+      f = await reads.folders;
+    }
+    try {
+      if ((s?.unavailable ?? false) || (f?.unavailable ?? false)) {
+        // A definite "no 0126 here", not lost signal: forget what was saved.
+        if (currentWorkerId() == w) await db.replaceScopes(w, lines: const {}, folders: const []);
+        return none;
       }
+      final freshStates = s?.value;
+      final freshFolders = f?.value;
+      if ((freshStates != null || freshFolders != null) && currentWorkerId() == w) {
+        await db.replaceScopes(
+          w,
+          lines: freshStates == null ? null : {for (final e in freshStates.entries) e.key: e.value.toJson()},
+          folders: freshFolders == null ? null : [for (final x in freshFolders) x.toJson()],
+        );
+      }
+      return (
+        freshStates ?? {for (final e in (await db.lineScopes(w)).entries) e.key: LineScope.fromJson(e.value)},
+        freshFolders ?? [for (final x in await db.folderScopes(w)) FolderScopes.fromJson(x)],
+      );
+    } catch (e) {
+      debugPrint('Work Readiness scopes not served: $e');
+      return none;
     }
   }
 
@@ -323,4 +365,13 @@ class RequestRepository implements RequestsApi {
 
   @override
   Future<String?> photoUrl(String path) async => remote.signedUrl(path);
+}
+
+/// One guarded scope read: its answer, or why there is none.
+class _Read<T> {
+  _Read.ok(T this.value) : unavailable = false;
+  _Read.unavailable() : value = null, unavailable = true;
+  _Read.failed() : value = null, unavailable = false;
+  final T? value;
+  final bool unavailable;
 }

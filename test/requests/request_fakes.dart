@@ -11,6 +11,7 @@ import 'package:workmate/scopes/data/scopes_remote.dart';
 import 'package:workmate/scopes/domain/folder_scopes.dart';
 import 'package:workmate/scopes/domain/line_scope.dart';
 import 'package:workmate/scopes/domain/team_scope.dart';
+import 'domain/request_models_test.dart' show requestDoc;
 
 const site = Destination(projectId: 'f1', projectName: 'Santos Townhouse', workId: 'f1', workName: 'Main Contract', isMain: true);
 const fence = Destination(projectId: 'f1', projectName: 'Santos Townhouse', workId: 'f9', workName: 'AW-03 Fence', isMain: false);
@@ -239,15 +240,29 @@ class FakeLineScopesRemote implements ScopesRemote {
   List<FolderScopes> folders = [];
   Object? error;
 
+  /// Errors for one read only.
+  Object? statesError;
+  Object? foldersError;
+
+  /// While set, both reads wait on it (a hanging connection).
+  Completer<void>? gate;
+  int reads = 0;
+
   @override
   Future<Map<String, LineScope>> myLineStates() async {
+    reads++;
+    if (gate != null) await gate!.future;
     if (error != null) throw error!;
+    if (statesError != null) throw statesError!;
     return states;
   }
 
   @override
   Future<List<FolderScopes>> myScopes() async {
+    reads++;
+    if (gate != null) await gate!.future;
     if (error != null) throw error!;
+    if (foldersError != null) throw foldersError!;
     return folders;
   }
 
@@ -258,4 +273,11 @@ class FakeLineScopesRemote implements ScopesRemote {
   @override
   Future<TeamScopeCard> setScope(String opId, String folderId, String subItemId, bool started, String note) =>
       throw UnimplementedError();
+}
+
+/// A request line of [requestDoc]'s shape: waiting, arranged or cancelled.
+Map<String, dynamic> scopeLineDoc(String id, {bool arranged = false, bool cancelled = false}) {
+  final base = Map<String, dynamic>.from((requestDoc()['lines'] as List).first as Map);
+  final portion = Map<String, dynamic>.from((base['portions'] as List).first as Map)..['arranged'] = arranged;
+  return {...base, 'id': id, 'description': 'Item $id', 'portions': [portion], 'status': cancelled ? 'cancelled' : 'open'};
 }

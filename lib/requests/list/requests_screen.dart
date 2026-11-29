@@ -6,6 +6,7 @@ import '../../attendance/ui/formats.dart';
 import '../../history/data/history_api.dart';
 import '../../history/domain/history_models.dart';
 import '../../history/ui/find_previous_screen.dart';
+import '../../scopes/domain/held_scopes.dart';
 import '../../scopes/domain/line_scope.dart';
 import '../../scopes/ui/scopes_copy.dart';
 import '../../ui/failure_notice.dart';
@@ -140,7 +141,7 @@ class _EntryCard extends StatelessWidget {
     final who = r != null && !r.mine ? 'From ${r.requesterName} · ' : '';
     final delivery = r == null ? null : nextDelivery([r], DateTime.now());
     final stage = stageOf(entry.state);
-    final holdChip = r == null ? null : onHoldChip(heldLines([for (final l in r.lines) (l.id, l.cancelled)], lineScopes));
+    final holdChip = r == null ? null : onHoldChip(heldLines([for (final l in r.lines) (l.id, lineStillToBuy(l))], lineScopes));
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       // A white Material under the InkWell, so the tap ripple shows.
@@ -169,7 +170,19 @@ class _EntryCard extends StatelessWidget {
               RequestStageLine(stage),
               if (holdChip != null) ...[
                 const SizedBox(height: 8),
-                Text(holdChip, key: Key('hold-chip-${entry.key}'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: WmColors.brown)),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    key: Key('hold-chip-${entry.key}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: WmColors.brownTint, borderRadius: BorderRadius.circular(999)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.pause_circle, size: 15, color: WmColors.brown),
+                      const SizedBox(width: 5),
+                      Flexible(child: Text(holdChip, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: WmColors.brown))),
+                    ]),
+                  ),
+                ),
               ],
               if (urgent || delivery != null) ...[
                 const SizedBox(height: 8),
