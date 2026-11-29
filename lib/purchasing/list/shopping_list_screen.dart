@@ -59,6 +59,17 @@ class ShoppingListScreen extends StatelessWidget {
                   ),
                   _ProjectPill(name: projectName, projects: c.projects, onChosen: c.setProject),
                 ]),
+                if (c.showScopeSegment) ...[
+                  const SizedBox(height: 8),
+                  WmChipRow(children: [
+                    for (final (f, label, n) in [
+                      (StateFilter.now, 'Can buy now', c.stateCounts.now),
+                      (StateFilter.hold, 'On hold', c.stateCounts.hold),
+                      (StateFilter.all, 'All', c.stateCounts.all),
+                    ])
+                      WmChoiceChip(key: Key('state-${f.name}'), label: '$label · $n', selected: c.stateFilter == f, onTap: () => c.setStateFilter(f)),
+                  ]),
+                ],
                 if (c.view.fromCache) ...[
                   const SizedBox(height: 10),
                   _Banner(
@@ -246,7 +257,7 @@ class _EntryCard extends StatelessWidget {
               _Number(label: boughtLabel, value: qtyUnit(l.bought, l.unit)),
               if (l.fromStock > 0) _Number(key: Key('from-stock-${p.id}'), label: fromStockLabel, value: qtyUnit(l.fromStock, l.unit)),
             ]),
-            if (l.urgent || l.neededBy != null || p.changed || p.arranged || kind == _Kind.others) ...[
+            if (l.urgent || l.neededBy != null || p.changed || p.arranged || kind == _Kind.others || scopeChipText(l.scope) != null) ...[
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 if (l.urgent)
@@ -259,8 +270,18 @@ class _EntryCard extends StatelessWidget {
                 if (p.changed)
                   _Pill(key: Key('changed-${p.id}'), text: 'Quantity changed', color: WmColors.brownDeep, tint: WmColors.brownTint),
                 if (p.arranged) const _Pill(text: 'Arranged', color: WmColors.green, tint: WmColors.greenTint),
+                if (scopeChipText(l.scope) case final chip?)
+                  _Pill(
+                      key: Key('scope-chip-${p.id}'),
+                      text: chip,
+                      color: l.onHold ? WmColors.brownDeep : WmColors.green,
+                      tint: l.onHold ? WmColors.brownTint : WmColors.greenTint),
                 if (kind == _Kind.others) _Pill(text: 'Buying: ${p.buyerName ?? 'another buyer'}', color: WmColors.textSecondary, tint: WmColors.inert),
               ]),
+            ],
+            if (l.onHold) ...[
+              const SizedBox(height: 6),
+              Text(buyingAsksReason, key: Key('asks-reason-${p.id}'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: WmColors.brownDeep)),
             ],
             // A hint, not a reservation (Q9): someone may issue it first.
             if (l.inWarehouse > 0) ...[

@@ -98,6 +98,9 @@ class DraftPurchaseLine {
     this.extraReason = '',
     this.extraLocation,
     this.unplannedReason = '',
+    this.holdWhy,
+    this.holdScope,
+    this.earlyReason = '',
   });
 
   /// A line for request portions picked from the shopping list: the item,
@@ -122,6 +125,8 @@ class DraftPurchaseLine {
       requestName: line.description,
       requestUnit: line.unit,
       picks: picks,
+      holdWhy: line.onHold ? line.scope!.why : null,
+      holdScope: line.onHold ? line.scope!.scopeName : null,
     );
   }
 
@@ -145,6 +150,9 @@ class DraftPurchaseLine {
         extraReason: (j['extra_reason'] as String?) ?? '',
         extraLocation: j['extra_location'] as String?,
         unplannedReason: (j['unplanned_reason'] as String?) ?? '',
+        holdWhy: j['hold_why'] as String?,
+        holdScope: j['hold_scope'] as String?,
+        earlyReason: (j['early_reason'] as String?) ?? '',
       );
 
   final String key;
@@ -174,7 +182,21 @@ class DraftPurchaseLine {
   final String? extraLocation;
   final String unplannedReason;
 
+  /// Work Readiness (0124): why the request line was On hold when it was
+  /// picked ('not_started', 'needs_scope', …), null when it was not; and the
+  /// scope's name, for the question. Never sent: the server records the
+  /// early buy itself from [earlyReason].
+  final String? holdWhy;
+  final String? holdScope;
+
+  /// Why the buyer bought an On-hold line early (1-300 characters). Kept on
+  /// the draft and in the queue with the op; sent apart from the body.
+  final String earlyReason;
+
   bool get linked => requestLineId != null;
+
+  /// A request line that was On hold: buying it asks for a reason.
+  bool get onHold => linked && holdWhy != null;
 
   /// Same unit as the request and not a substitute: it counts toward Bought
   /// at once; otherwise it waits for the office check (0097 pur_cover_lines).
@@ -207,6 +229,7 @@ class DraftPurchaseLine {
     String? extraReason,
     Object? extraLocation = _keep,
     String? unplannedReason,
+    String? earlyReason,
   }) =>
       DraftPurchaseLine(
         key: key,
@@ -228,6 +251,9 @@ class DraftPurchaseLine {
         extraReason: extraReason ?? this.extraReason,
         extraLocation: identical(extraLocation, _keep) ? this.extraLocation : extraLocation as String?,
         unplannedReason: unplannedReason ?? this.unplannedReason,
+        holdWhy: holdWhy,
+        holdScope: holdScope,
+        earlyReason: earlyReason ?? this.earlyReason,
       );
 
   Map<String, dynamic> toJson() => {
@@ -250,6 +276,9 @@ class DraftPurchaseLine {
         'extra_reason': extraReason,
         'extra_location': extraLocation,
         'unplanned_reason': unplannedReason,
+        'hold_why': holdWhy,
+        'hold_scope': holdScope,
+        'early_reason': earlyReason,
       };
 }
 
@@ -471,6 +500,9 @@ enum ProblemKind {
   substituteReasonRequired,
   unitNoteRequired,
   unplannedReasonRequired,
+
+  /// Work Readiness (0124): an On-hold request line needs a reason (1-300).
+  earlyReasonRequired,
   badChargeAmount,
   splitMismatch,
   noReceipt,
@@ -533,6 +565,9 @@ List<PurchaseProblem> purchaseProblems(PurchaseDraft d) {
       if (l.differentUnit && l.match != LineMatch.substitute && l.unitNote.trim().isEmpty) {
         out.add(PurchaseProblem(ProblemKind.unitNoteRequired, line: n));
       }
+      if (l.onHold && (l.earlyReason.trim().isEmpty || l.earlyReason.trim().length > maxEarlyReason)) {
+        out.add(PurchaseProblem(ProblemKind.earlyReasonRequired, line: n));
+      }
     } else if (l.unplannedReason.trim().isEmpty) {
       out.add(PurchaseProblem(ProblemKind.unplannedReasonRequired, line: n));
     }
@@ -562,6 +597,17 @@ List<PurchaseProblem> purchaseProblems(PurchaseDraft d) {
   }
   return out;
 }
+
+/// The longest early-buy reason the server takes (0124 BAD_REASON).
+const maxEarlyReason = 300;
+
+/// Work Readiness (0124): request line id → the reason, for each On-hold line
+/// the purchase covers that has one. Sent apart from the body; empty means
+/// the plain pur_record is called.
+Map<String, String> earlyReasons(PurchaseDraft d) => {
+      for (final l in d.lines)
+        if (l.onHold && l.earlyReason.trim().isNotEmpty) l.requestLineId!: l.earlyReason.trim(),
+    };
 
 /// The payment "Paid now?" adds to the purchase, or null for Not paid yet.
 /// Paid in full sends the receipt total; the payment's date is the

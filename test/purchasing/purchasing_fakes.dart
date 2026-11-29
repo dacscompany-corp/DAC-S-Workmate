@@ -73,6 +73,9 @@ class FakePurchasingRemote implements PurchasingRemote {
   final recorded = <Map<String, dynamic>>[];
   final recordOps = <String>[];
 
+  /// The early-buy reasons each record carried, in order (0124).
+  final recordReasons = <Map<String, String>>[];
+
   // 0102: the buyer's cash, the company's credits, one purchase's payments.
   Map<String, dynamic> cash = {'holder': true, 'recorded': 1470, 'held': 1470, 'shortfall': 0, 'pending_returns': 0, 'owes': 0,
     'owes_to_review': 0, 'own_money': false, 'issues': [], 'returns': [], 'repayments': []};
@@ -199,9 +202,11 @@ class FakePurchasingRemote implements PurchasingRemote {
   }
 
   @override
-  Future<Map<String, dynamic>> record(String opId, Map<String, dynamic> body, {required String userId}) async {
+  Future<Map<String, dynamic>> record(String opId, Map<String, dynamic> body,
+      {required String userId, Map<String, String> reasons = const {}}) async {
     calls.add('record:$opId');
     _write();
+    recordReasons.add(reasons);
     recordOps.add(opId);
     accepted.add(opId);
     recorded.add(body);
@@ -209,7 +214,8 @@ class FakePurchasingRemote implements PurchasingRemote {
   }
 
   @override
-  Future<Map<String, dynamic>> correct(String opId, String purchaseId, Map<String, dynamic> body, String reason, {required String userId}) async {
+  Future<Map<String, dynamic>> correct(String opId, String purchaseId, Map<String, dynamic> body, String reason,
+      {required String userId, Map<String, String> reasons = const {}}) async {
     calls.add('correct:$opId:$purchaseId:$reason');
     _write();
     recorded.add(body);

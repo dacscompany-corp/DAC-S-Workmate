@@ -240,6 +240,7 @@ class PurchasingRepository implements PurchasingApi {
       createdAt: _now().toUtc(),
       draftId: draft.id,
       purchase: purchaseBody(draft),
+      reasons: earlyReasons(draft),
       companyId: companyOf(u),
       receipts: {
         if (!draft.noReceipt)

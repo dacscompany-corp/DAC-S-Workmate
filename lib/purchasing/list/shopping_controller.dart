@@ -27,6 +27,10 @@ class ShoppingSections {
 /// Which batches the list shows: this week's (the default, Q4) or all.
 enum BatchScope { thisWeek, all }
 
+/// Work Readiness (0124): Can buy now · On hold · All. Not stored: every
+/// launch opens on Can buy now.
+enum StateFilter { now, hold, all }
+
 class ShoppingController extends ChangeNotifier {
   ShoppingController({required this.api, DateTime Function()? now}) : _now = now ?? DateTime.now;
 
@@ -38,6 +42,7 @@ class ShoppingController extends ChangeNotifier {
 
   bool loading = false;
   BatchScope scope = BatchScope.thisWeek;
+  StateFilter stateFilter = StateFilter.now;
 
   /// A project id, or null for every project.
   String? project;
@@ -63,7 +68,7 @@ class ShoppingController extends ChangeNotifier {
     } finally {
       loading = false;
       // A portion no longer mine is no longer picked.
-      selected.retainWhere((id) => sections.mine.any((e) => e.portion.id == id));
+      selected.retainWhere((id) => _entries.any((e) => e.portion.mine && e.portion.id == id));
       notifyListeners();
     }
   }
@@ -79,24 +84,42 @@ class ShoppingController extends ChangeNotifier {
     return seen.entries.map((e) => (e.key, e.value)).toList()..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
   }
 
-  ShoppingSections get sections {
+  /// Whether the Can buy now · On hold · All segment shows: only while some
+  /// line has a scope that is switched on (why is not 'off').
+  bool get showScopeSegment => _view.lines.any((l) => l.scope != null && l.scope!.why != 'off');
+
+  /// Every entry the week and project filters leave, before the segment.
+  List<ShoppingEntry> get _entries {
     final batch = currentBatch;
+    return [
+      for (final l in _view.lines)
+        if (project == null || l.projectId == project)
+          for (final p in l.portions)
+            if (p.stillToBuy > 0 && !(scope == BatchScope.thisWeek && (batch == null || p.batchId != batch.id))) ShoppingEntry(l, p),
+    ];
+  }
+
+  /// What each segment holds. A line with no scope key is Can buy now.
+  ({int now, int hold, int all}) get stateCounts {
+    final all = _entries;
+    final hold = all.where((e) => e.line.onHold).length;
+    return (now: all.length - hold, hold: hold, all: all.length);
+  }
+
+  ShoppingSections get sections {
     final mine = <ShoppingEntry>[];
     final unassigned = <ShoppingEntry>[];
     final others = <ShoppingEntry>[];
-    for (final l in _view.lines) {
-      if (project != null && l.projectId != project) continue;
-      for (final p in l.portions) {
-        if (p.stillToBuy <= 0) continue;
-        if (scope == BatchScope.thisWeek && (batch == null || p.batchId != batch.id)) continue;
-        final e = ShoppingEntry(l, p);
-        if (p.mine) {
-          mine.add(e);
-        } else if (p.unassigned) {
-          unassigned.add(e);
-        } else {
-          others.add(e);
-        }
+    final segment = showScopeSegment;
+    for (final e in _entries) {
+      if (segment && stateFilter == StateFilter.now && e.line.onHold) continue;
+      if (segment && stateFilter == StateFilter.hold && !e.line.onHold) continue;
+      if (e.portion.mine) {
+        mine.add(e);
+      } else if (e.portion.unassigned) {
+        unassigned.add(e);
+      } else {
+        others.add(e);
       }
     }
     return ShoppingSections(mine: mine, unassigned: unassigned, others: others);
@@ -104,6 +127,11 @@ class ShoppingController extends ChangeNotifier {
 
   void setScope(BatchScope s) {
     scope = s;
+    notifyListeners();
+  }
+
+  void setStateFilter(StateFilter f) {
+    stateFilter = f;
     notifyListeners();
   }
 
@@ -154,8 +182,9 @@ class ShoppingController extends ChangeNotifier {
   /// The picked portions as purchase lines: one line per request line.
   List<DraftPurchaseLine> linesForSelected() {
     final byLine = <String, (ShoppingLine, List<PurPortion>)>{};
-    for (final e in sections.mine) {
-      if (!selected.contains(e.portion.id)) continue;
+    // Every picked portion goes, whichever segment is showing.
+    for (final e in _entries) {
+      if (!e.portion.mine || !selected.contains(e.portion.id)) continue;
       byLine.putIfAbsent(e.line.lineId, () => (e.line, <PurPortion>[])).$2.add(e.portion);
     }
     return [for (final v in byLine.values) DraftPurchaseLine.fromShopping(api.newLineKey(), v.$1, v.$2)];

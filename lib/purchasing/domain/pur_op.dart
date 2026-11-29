@@ -41,6 +41,7 @@ class PurOp {
     this.draftId,
     this.companyId,
     this.receipts = const {},
+    this.reasons = const {},
     this.seq = 0,
     this.attempts = 0,
     this.lastError,
@@ -61,6 +62,9 @@ class PurOp {
       receipts: {
         for (final e in Map<String, dynamic>.from((body['receipts'] as Map?) ?? const {}).entries)
           e.key: ReceiptUpload.fromJson(Map<String, dynamic>.from(e.value as Map)),
+      },
+      reasons: {
+        for (final e in Map<String, dynamic>.from((body['reasons'] as Map?) ?? const {}).entries) e.key: e.value.toString(),
       },
       seq: (m['seq'] as int?) ?? 0,
       attempts: (m['attempts'] as int?) ?? 0,
@@ -87,6 +91,10 @@ class PurOp {
 
   /// Receipt slot → its photo.
   final Map<String, ReceiptUpload> receipts;
+
+  /// Work Readiness (0124): request line id → why an On-hold line was bought
+  /// early, sent with the op (wr_pur_record) and never inside [purchase].
+  final Map<String, String> reasons;
   final int seq;
   final int attempts;
   final String? lastError;
@@ -101,6 +109,7 @@ class PurOp {
         'purchase': purchase,
         'company_id': companyId,
         'receipts': {for (final e in receipts.entries) e.key: e.value.toJson()},
+        if (reasons.isNotEmpty) 'reasons': reasons,
       };
 
   PurOp copyWith({String? companyId, Map<String, ReceiptUpload>? receipts}) => PurOp(
@@ -112,6 +121,7 @@ class PurOp {
         draftId: draftId,
         companyId: companyId ?? this.companyId,
         receipts: receipts ?? this.receipts,
+        reasons: reasons,
         seq: seq,
         attempts: attempts,
         lastError: lastError,

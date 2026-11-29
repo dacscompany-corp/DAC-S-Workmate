@@ -77,7 +77,7 @@ class PurchasingSync {
         case opCashReturn:
           await remote.reportReturn(o.opId, o.purchase, docs['photo'] ?? '', userId: userId);
         default:
-          await remote.record(o.opId, {...o.purchase, 'docs': docs}, userId: userId);
+          await remote.record(o.opId, {...o.purchase, 'docs': docs}, userId: userId, reasons: o.reasons);
       }
       // R38: kept, marked sent, until every saved copy counts it.
       await db.markSent(o.opId, o.draftId, _now());

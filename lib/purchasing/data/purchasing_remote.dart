@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../scopes/data/scopes_remote.dart' show isMissingFunction;
 import '../buyer_access.dart';
 import '../domain/pur_models.dart';
 
@@ -49,8 +50,11 @@ abstract class PurchasingRemote {
   Future<Map<String, dynamic>> setArranged(String portionId, bool arranged, {required String userId});
   Future<List<Map<String, dynamic>>> myPurchases();
   Future<Map<String, dynamic>> purchase(String id);
-  Future<Map<String, dynamic>> record(String opId, Map<String, dynamic> body, {required String userId});
-  Future<Map<String, dynamic>> correct(String opId, String purchaseId, Map<String, dynamic> body, String reason, {required String userId});
+  /// [reasons] (0124): request line id → why an On-hold line was bought early.
+  /// With none, the plain `pur_record` is called, exactly as before.
+  Future<Map<String, dynamic>> record(String opId, Map<String, dynamic> body, {required String userId, Map<String, String> reasons = const {}});
+  Future<Map<String, dynamic>> correct(String opId, String purchaseId, Map<String, dynamic> body, String reason,
+      {required String userId, Map<String, String> reasons = const {}});
   Future<Map<String, dynamic>> requestChange(String opId, String purchaseId, Map<String, dynamic> body, String reason,
       {required String userId});
 
@@ -139,13 +143,34 @@ class SupabasePurchasingRemote implements PurchasingRemote {
   @override
   Future<Map<String, dynamic>> purchase(String id) async => Map<String, dynamic>.from(await _read('pur_purchase', {'p_purchase': id}) as Map);
 
-  @override
-  Future<Map<String, dynamic>> record(String opId, Map<String, dynamic> body, {required String userId}) =>
-      _write('pur_record', {'p_op': opId, 'p_body': body}, userId);
+  /// The wr_* wrapper only when there is a reason to carry (ruling G); a
+  /// server without 0124 answers PGRST202/404 and the plain call goes out with
+  /// the SAME op id and body, reasons dropped.
+  Future<Map<String, dynamic>> _withReasons(
+      String wrFn, Map<String, dynamic> wrParams, String plainFn, Map<String, dynamic> plainParams, String userId) async {
+    try {
+      return await _write(wrFn, wrParams, userId);
+    } catch (e) {
+      if (!isMissingFunction(e)) rethrow;
+      return _write(plainFn, plainParams, userId);
+    }
+  }
 
   @override
-  Future<Map<String, dynamic>> correct(String opId, String purchaseId, Map<String, dynamic> body, String reason, {required String userId}) =>
-      _write('pur_correct', {'p_op': opId, 'p_purchase': purchaseId, 'p_body': body, 'p_reason': reason}, userId);
+  Future<Map<String, dynamic>> record(String opId, Map<String, dynamic> body,
+      {required String userId, Map<String, String> reasons = const {}}) {
+    final plain = {'p_op': opId, 'p_body': body};
+    if (reasons.isEmpty) return _write('pur_record', plain, userId);
+    return _withReasons('wr_pur_record', {...plain, 'p_reasons': reasons}, 'pur_record', plain, userId);
+  }
+
+  @override
+  Future<Map<String, dynamic>> correct(String opId, String purchaseId, Map<String, dynamic> body, String reason,
+      {required String userId, Map<String, String> reasons = const {}}) {
+    final plain = {'p_op': opId, 'p_purchase': purchaseId, 'p_body': body, 'p_reason': reason};
+    if (reasons.isEmpty) return _write('pur_correct', plain, userId);
+    return _withReasons('wr_pur_correct', {...plain, 'p_reasons': reasons}, 'pur_correct', plain, userId);
+  }
 
   @override
   Future<Map<String, dynamic>> requestChange(String opId, String purchaseId, Map<String, dynamic> body, String reason,

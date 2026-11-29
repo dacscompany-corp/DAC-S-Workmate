@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../attendance/ui/attendance_copy.dart' show Bilingual;
 import '../../requests/domain/quantity.dart';
+import '../../scopes/domain/line_scope.dart';
 import '../../ui/theme.dart';
 import '../domain/purchase_draft.dart';
 
@@ -47,6 +48,8 @@ Bilingual problemCopy(ProblemKind k) => switch (k) {
           'Ibang unit sa request: sabihin kung gaano karami ito (hal. 1 box = 12 pc).'),
       ProblemKind.unplannedReasonRequired =>
         const Bilingual('No request for this item: say why it was bought.', 'Walang request ang item na ito: sabihin kung bakit binili.'),
+      ProblemKind.earlyReasonRequired =>
+        const Bilingual('Add why you are buying it early.', 'Ilagay kung bakit maagang binibili.'),
       ProblemKind.badChargeAmount => const Bilingual('Enter the amount.', 'Ilagay ang halaga.'),
       ProblemKind.splitMismatch =>
         const Bilingual('The shares must add up to the amount, one per item.', 'Dapat tugma ang kabuuan ng hati sa halaga.'),
@@ -65,6 +68,24 @@ Bilingual problemCopy(ProblemKind k) => switch (k) {
       ProblemKind.creditRequired => const Bilingual('Choose the supplier credit to use.', 'Piliin ang credit ng supplier na gagamitin.'),
       ProblemKind.overCredit => const Bilingual('That is more than the credit has left.', 'Mas malaki iyan sa natitirang credit.'),
     };
+
+// Work Readiness (0124): scope names only, never an amount.
+
+/// The chip on a shopping card: the scope it is in, "On hold · {scope}" while
+/// that scope has not started, "Needs a scope" for any other hold; null when
+/// there is nothing to say.
+String? scopeChipText(LineScope? s) {
+  if (s == null) return null;
+  final name = (s.scopeName ?? '').trim();
+  if (!s.onHold) return name.isEmpty || s.why == 'off' ? null : name;
+  return s.why == 'not_started' && name.isNotEmpty ? 'On hold · $name' : 'Needs a scope';
+}
+
+const buyingAsksReason = 'Buying it now asks for a reason.';
+
+/// The question over the reason box of an On-hold line.
+String earlyReasonPrompt(String? why, String? scope) =>
+    why == 'not_started' && (scope ?? '').trim().isNotEmpty ? 'Why buy it before ${scope!.trim()} starts?' : 'Why buy it before it has a scope?';
 
 /// The four receipt slots, as the Purchasing tab names them.
 const receiptSlotLabels = {

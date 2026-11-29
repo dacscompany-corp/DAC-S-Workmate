@@ -2,6 +2,7 @@
 /// reads it. Numbers arrive as JSON numbers or numeric text; both are read.
 library;
 
+import '../../scopes/domain/line_scope.dart';
 import 'pay_models.dart' show PayState;
 
 double _num(Object? v) => switch (v) {
@@ -135,6 +136,7 @@ class ShoppingLine {
     this.fromStock = 0,
     this.inWarehouse = 0,
     this.inWarehouseUnit = '',
+    this.scope,
   });
 
   factory ShoppingLine.fromJson(Map<String, dynamic> j) => ShoppingLine(
@@ -162,6 +164,7 @@ class ShoppingLine {
         fromStock: _num(j['from_stock']),
         inWarehouse: _num(j['in_warehouse']),
         inWarehouseUnit: _str(j['in_warehouse_unit']),
+        scope: j['scope'] is Map ? LineScope.fromJson(j['scope'] as Map) : null,
       );
 
   final String lineId;
@@ -200,6 +203,13 @@ class ShoppingLine {
   final double inWarehouse;
   final String inWarehouseUnit;
 
+  /// Work Readiness (0124): the request line's state, as the server's
+  /// `wr_line_state` answers it. Null from a server without it.
+  final LineScope? scope;
+
+  /// On hold for the buyer: any hold. No scope, or why 'off', is Can buy now.
+  bool get onHold => scope?.onHold ?? false;
+
   Map<String, dynamic> toJson() => {
         'line_id': lineId,
         'request_id': requestId,
@@ -225,6 +235,7 @@ class ShoppingLine {
         'from_stock': fromStock,
         'in_warehouse': inWarehouse,
         'in_warehouse_unit': inWarehouseUnit,
+        if (scope != null) 'scope': scope!.toJson(),
       };
 
   /// "Santos Townhouse · AW-03 Fence"; the main contract shows the project alone.
