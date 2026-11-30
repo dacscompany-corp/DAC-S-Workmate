@@ -60,18 +60,23 @@ enum ScopesFailure {
   noSignal,
   notTeamScope,
   off,
+
+  /// BAD_SCOPE: the scope left the BOQ while the sheet was open.
+  badScope,
   unexpected;
 
   static ScopesFailure of(Object error) {
     final text = error.toString();
     if (text.contains('NOT_TEAM_SCOPE')) return notTeamScope;
     if (text.contains('WR_OFF')) return off;
+    if (text.contains('BAD_SCOPE')) return badScope;
     if (PurFailure.of(error) == PurFailure.noConnection) return noSignal;
     return unexpected;
   }
 
-  /// Whether the sheet should read again (what it shows is out of date).
-  bool get reloads => this == notTeamScope || this == off;
+  /// Whether the sheet should read again (what it shows is out of date): a
+  /// retry of the same press could never work.
+  bool get reloads => this == notTeamScope || this == off || this == badScope;
 }
 
 /// [starting] picks the start or the switch-back wording of "No signal".
@@ -85,7 +90,8 @@ Bilingual scopesFailureCopy(ScopesFailure f, String scope, {required bool starti
           'Hindi ka na ang lider ng team para sa scope na ito. Magtanong sa opisina.'),
       ScopesFailure.off => const Bilingual('Work readiness is off for this project. Ask the office.',
           'Naka-off ang Work readiness sa proyektong ito. Magtanong sa opisina.'),
-      ScopesFailure.unexpected => const Bilingual('Something went wrong. Try again.', 'May nasira. Subukan ulit.'),
+      // The copy table has no line of its own for a scope gone from the BOQ.
+      ScopesFailure.badScope || ScopesFailure.unexpected => const Bilingual('Something went wrong. Try again.', 'May nasira. Subukan ulit.'),
     };
 
 const needsSignalSheet = Bilingual('Needs signal', 'Kailangan ng signal.');

@@ -32,6 +32,7 @@ import '../requests/list/requests_controller.dart';
 import '../requests/list/requests_screen.dart';
 import '../requests/requests_services.dart';
 import '../scopes/data/scopes_remote.dart';
+import '../scopes/data/team_scopes_memory.dart';
 import '../scopes/ui/team_scopes_controller.dart';
 import '../scopes/ui/team_scopes_sheet.dart';
 import '../tools/data/tool_submitter.dart';
@@ -70,6 +71,7 @@ class HomeShell extends StatefulWidget {
     this.tools,
     this.agreements,
     this.scopes,
+    this.scopesMemory,
     this.requestsFailedToStart = false,
     this.workPlanFailedToStart = false,
   });
@@ -97,6 +99,10 @@ class HomeShell extends StatefulWidget {
 
   /// Work Readiness on the phone (0126); null shows no Team scopes row.
   final ScopesRemote? scopes;
+
+  /// Whether this worker's last online Team scopes answer showed the row, so
+  /// an offline launch shows "Needs signal" only then. Null remembers nothing.
+  final TeamScopesMemory? scopesMemory;
 
   /// The phone could not open Requests' storage when the app started
   /// (main.dart): there is no Requests tab, and what it holds cannot be
@@ -154,7 +160,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       unawaited(submitter.load(widget.worker.id).then((_) => submitter.checkAll()));
     }
     final sc = widget.scopes;
-    if (sc != null && _isLeader) _teamScopes = TeamScopesController(sc)..refresh();
+    if (sc != null && _isLeader) {
+      _teamScopes = TeamScopesController(sc, memory: widget.scopesMemory, workerId: widget.worker.id)..refresh();
+    }
     _agreements = _newAgreements();
     final p = widget.account.passwordPrompt;
     if (p != null) {

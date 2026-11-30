@@ -59,11 +59,15 @@ class _TeamScopesSheetState extends State<TeamScopesSheet> {
 
   Future<void> _toggle(TeamFolder folder, TeamScopeCard card) async {
     final starting = !card.started;
+    // A failed press may still have reached the server (a timeout after it
+    // committed): after any failure, however the dialog closes, read again.
+    var failed = false;
     final result = await showDialog<Object>(
       context: context,
-      builder: (_) => _ScopeDialog(remote: widget.remote, folderId: folder.workFolderId, card: card, starting: starting),
+      builder: (_) => _ScopeDialog(
+          remote: widget.remote, folderId: folder.workFolderId, card: card, starting: starting, onFailure: () => failed = true),
     );
-    if (!mounted || result == null) return;
+    if (!mounted) return;
     if (result is TeamScopeCard) {
       setState(() {
         _notice = null;
@@ -77,6 +81,10 @@ class _TeamScopesSheetState extends State<TeamScopesSheet> {
         _notice = result;
         _noticeScope = card.label;
       });
+      await _load();
+    } else if (failed) {
+      // Cancel or Back after a failure: no notice (the press may have worked).
+      setState(() => _notice = null);
       await _load();
     }
   }
@@ -212,12 +220,15 @@ class _ScopeCard extends StatelessWidget {
 /// The confirm dialog. One op id is minted when it opens and reused by every
 /// retry inside it, so a press that lost its answer records once.
 class _ScopeDialog extends StatefulWidget {
-  const _ScopeDialog({required this.remote, required this.folderId, required this.card, required this.starting});
+  const _ScopeDialog({required this.remote, required this.folderId, required this.card, required this.starting, required this.onFailure});
 
   final ScopesRemote remote;
   final String folderId;
   final TeamScopeCard card;
   final bool starting;
+
+  /// Told of every failed press, so the sheet reads again once this closes.
+  final VoidCallback onFailure;
 
   @override
   State<_ScopeDialog> createState() => _ScopeDialogState();
@@ -246,6 +257,7 @@ class _ScopeDialogState extends State<_ScopeDialog> {
       if (mounted) Navigator.of(context).pop(card);
     } catch (e) {
       final f = ScopesFailure.of(e);
+      widget.onFailure();
       if (!mounted) return;
       if (f.reloads) {
         Navigator.of(context).pop(f);

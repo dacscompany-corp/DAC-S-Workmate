@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/data/team_scopes_memory.dart';
 import 'package:workmate/scopes/domain/folder_scopes.dart';
 import 'package:workmate/scopes/domain/line_scope.dart';
 import 'package:workmate/scopes/domain/team_scope.dart';
@@ -76,3 +77,16 @@ class FakeScopesRemote implements ScopesRemote {
 }
 
 Exception noSignal() => const SocketException('no signal');
+
+/// Team scopes memory in a map (the app keeps it in its prefs).
+class FakeTeamScopesMemory implements TeamScopesMemory {
+  FakeTeamScopesMemory([Map<String, bool>? seed]) : shown = {...?seed};
+
+  final Map<String, bool> shown;
+
+  @override
+  bool? rowShown(String workerId) => shown[workerId];
+
+  @override
+  Future<void> remember(String workerId, {required bool rowShown}) async => shown[workerId] = rowShown;
+}

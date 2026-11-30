@@ -117,14 +117,15 @@ void main() {
     expect((await db.drafts('u1', queued: true)).single.id, 'd1');
   });
   test('scope caches are per worker, replaced whole, and read back', () async {
-    await db.replaceLineScopes('u1', {'l1': {'state': 'hold', 'why': 'not_started', 'scope_name': 'Wall Works'}});
-    await db.replaceFolderScopes('u1', [{'work_folder_id': 'f1', 'scopes': const []}]);
-    await db.replaceLineScopes('u2', {'x': {'state': 'now', 'why': 'started'}});
-    expect((await db.lineScopes('u1')).keys, ['l1']);
+    await db.replaceScopes('u1', lines: {'l1': {'state': 'hold', 'why': 'not_started', 'scope_name': 'Wall Works'}});
+    await db.replaceScopes('u1', folders: [{'work_folder_id': 'f1', 'scopes': const []}]);
+    await db.replaceScopes('u2', lines: {'x': {'state': 'now', 'why': 'started'}});
+    expect((await db.lineScopes('u1')).keys, ['l1'], reason: 'a null half is left as it was');
     expect((await db.folderScopes('u1')).single['work_folder_id'], 'f1');
     expect(await db.folderScopes('u2'), isEmpty);
-    await db.replaceLineScopes('u1', {'l2': {'state': 'now', 'why': 'started'}});
+    await db.replaceScopes('u1', lines: {'l2': {'state': 'now', 'why': 'started'}});
     expect((await db.lineScopes('u1')).keys, ['l2'], reason: 'the newest answer replaces the old one');
+    expect((await db.folderScopes('u1')).single['work_folder_id'], 'f1');
   });
 
   test('a version-1 file gains the scope tables when it is opened (and keeps its data)', () async {
@@ -140,8 +141,29 @@ void main() {
     await old.close();
     final up = await RequestsDb.open(databaseFactoryFfi, path, singleInstance: false);
     expect((await up.cache('u1', 'x'))?.body, <dynamic>[]);
-    await up.replaceLineScopes('u1', {'l1': {'state': 'now', 'why': 'started'}});
+    await up.replaceScopes('u1', lines: {'l1': {'state': 'now', 'why': 'started'}});
     expect((await up.lineScopes('u1')).keys, ['l1']);
+    await up.close();
+  });
+
+  // The app and the background sync can both find a version-1 file: the
+  // first to open it adds the tables, and the other must still open it.
+  test('a version-1 file whose scope tables another opener already added still opens', () async {
+    final dir = await Directory.systemTemp.createTemp('req-db-race');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/r.db';
+    final old = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(version: 1, onCreate: (d, _) async {
+          await d.execute('create table request_cache (worker_id text not null, name text not null, body text not null, fetched_at integer not null, primary key (worker_id, name))');
+          await d.execute('create table line_scopes (worker_id text not null, line_id text not null, json text not null, primary key (worker_id, line_id))');
+          await d.execute('create table folder_scopes (worker_id text not null, work_folder_id text not null, json text not null, primary key (worker_id, work_folder_id))');
+        }));
+    await old.insert('line_scopes', {'worker_id': 'u1', 'line_id': 'l1', 'json': '{"state":"now","why":"started"}'});
+    await old.close();
+    final up = await RequestsDb.open(databaseFactoryFfi, path, singleInstance: false);
+    expect((await up.lineScopes('u1')).keys, ['l1'], reason: "the other opener's rows are kept");
+    await up.replaceScopes('u1', folders: [{'work_folder_id': 'f1'}]);
+    expect((await up.folderScopes('u1')).single['work_folder_id'], 'f1');
     await up.close();
   });
 }

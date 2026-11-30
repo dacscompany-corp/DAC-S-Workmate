@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmate/home/needs_you.dart';
 import 'package:workmate/home/needs_you_card.dart';
 import 'package:workmate/home/shortcut_row.dart';
@@ -7,6 +8,7 @@ import 'package:workmate/home/sync_badge.dart';
 import 'package:workmate/home/sync_summary.dart';
 import 'package:workmate/home/team_scopes_row.dart';
 import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/data/team_scopes_memory.dart';
 import 'package:workmate/scopes/domain/team_scope.dart';
 import 'package:workmate/scopes/ui/team_scopes_controller.dart';
 import 'package:workmate/ui/theme.dart';
@@ -154,9 +156,9 @@ void main() {
       expect(c.status, 'Nothing on hold');
     });
 
-    test('no signal and never a good read: shown as Needs signal; a good read is kept through a later failure', () async {
+    test('no signal, the last online answer showed the row: Needs signal; a good read is kept through a later failure', () async {
       final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 2)]))..readError = noSignal();
-      final c = TeamScopesController(remote);
+      final c = TeamScopesController(remote, memory: FakeTeamScopesMemory({'u5': true}), workerId: 'u5');
       await c.refresh();
       expect(c.visible, isTrue);
       expect(c.status, 'Needs signal');
@@ -167,6 +169,55 @@ void main() {
       await c.refresh();
       expect(c.status, '2 items on hold');
     });
+
+    test('no signal on a first launch (nothing remembered): no row', () async {
+      final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 2)]))..readError = noSignal();
+      final c = TeamScopesController(remote, memory: FakeTeamScopesMemory(), workerId: 'u5');
+      await c.refresh();
+      expect(c.visible, isFalse);
+      final bare = TeamScopesController(remote);
+      await bare.refresh();
+      expect(bare.visible, isFalse, reason: 'no memory at all reads as nothing remembered');
+    });
+
+    test('no signal, the last online answer had no row (Work Readiness off everywhere): no dead row', () async {
+      final remote = FakeScopesRemote(const TeamScopesView.empty())..readError = noSignal();
+      final c = TeamScopesController(remote, memory: FakeTeamScopesMemory({'u5': false}), workerId: 'u5');
+      await c.refresh();
+      expect(c.visible, isFalse);
+    });
+
+    test('each online answer is remembered for that worker only; a failed read changes nothing', () async {
+      final memory = FakeTeamScopesMemory({'u6': true});
+      final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 2)]));
+      final c = TeamScopesController(remote, memory: memory, workerId: 'u5');
+      await c.refresh();
+      expect(memory.shown, {'u5': true, 'u6': true});
+      remote.view = const TeamScopesView.empty();
+      await c.refresh();
+      expect(memory.shown['u5'], isFalse);
+      remote.readError = noSignal();
+      await c.refresh();
+      expect(memory.shown['u5'], isFalse, reason: 'no signal is not an answer');
+      remote.readError = const ScopesUnavailable();
+      memory.shown['u5'] = true;
+      await c.refresh();
+      expect(memory.shown['u5'], isFalse, reason: 'a server without 0126 answers "no row"');
+      expect(memory.shown['u6'], isTrue);
+    });
+  });
+
+  test('the prefs memory keeps a yes / no per worker', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final m = PrefsTeamScopesMemory(prefs);
+    expect(m.rowShown('u5'), isNull);
+    await m.remember('u5', rowShown: true);
+    await m.remember('u6', rowShown: false);
+    final again = PrefsTeamScopesMemory(await SharedPreferences.getInstance());
+    expect(again.rowShown('u5'), isTrue);
+    expect(again.rowShown('u6'), isFalse);
+    expect(again.rowShown('u7'), isNull);
   });
 
   testWidgets('the sync badge: All sent, N not sent yet, or nothing at all', (tester) async {

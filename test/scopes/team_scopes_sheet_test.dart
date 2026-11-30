@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workmate/scopes/data/scopes_remote.dart';
 import 'package:workmate/scopes/domain/team_scope.dart';
+import 'package:workmate/scopes/ui/scopes_copy.dart' show ScopesFailure;
 import 'package:workmate/scopes/ui/team_scopes_sheet.dart';
 import 'package:workmate/ui/theme.dart';
 
@@ -147,6 +148,74 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
+  // A press whose answer was lost (a timeout after the server committed) must
+  // not leave a stale card behind: any failure, then any close, reads again.
+  testWidgets('a lost answer then Cancel: the sheet reads again and shows what the server has', (tester) async {
+    final remote = _LostAnswerRemote(twoScopes().view);
+    await open(tester, remote);
+    final before = remote.reads;
+    await tester.tap(find.byKey(const Key('scope-start-s-wall')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('No signal. Wall plastering was not started. Try again when you have signal.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(remote.reads, before + 1, reason: 'Cancel after a failure reloads');
+    expect(find.byKey(const Key('scope-back-s-wall')), findsOneWidget, reason: 'the server had started it');
+    expect(find.byKey(const Key('scopes-notice')), findsNothing, reason: 'no stale "was not started" on the sheet');
+  });
+
+  testWidgets('a failure then Back closes the dialog and reads again too', (tester) async {
+    final remote = twoScopes()..setError = noSignal();
+    await open(tester, remote);
+    final before = remote.reads;
+    await tester.tap(find.byKey(const Key('scope-start-s-wall')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(remote.reads, before + 1);
+  });
+
+  testWidgets('Cancel with no failure reads nothing again', (tester) async {
+    final remote = twoScopes();
+    await open(tester, remote);
+    final before = remote.reads;
+    await tester.tap(find.byKey(const Key('scope-start-s-wall')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(remote.reads, before);
+  });
+
+  testWidgets('BAD_SCOPE (the scope left the BOQ): the copy table\'s message, the dialog closes and the sheet reloads', (tester) async {
+    final remote = twoScopes()..setError = refusal('BAD_SCOPE');
+    await open(tester, remote);
+    final before = remote.reads;
+    await tester.tap(find.byKey(const Key('scope-start-s-wall')));
+    await tester.pumpAndSettle();
+    remote.view = oneFolder([card('s-slab', 'Slab', started: true, now: 2, pct: 90.1, by: 'Ana')]);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing, reason: 'no retry loop on a scope that is gone');
+    expect(remote.reads, before + 1);
+    expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+    expect(find.text('May nasira. Subukan ulit.'), findsOneWidget);
+    expect(find.text('Wall plastering'), findsNothing, reason: 'the reloaded sheet no longer lists it');
+  });
+
+  test('the failures that reload the sheet', () {
+    expect(ScopesFailure.of(refusal('BAD_SCOPE')).reloads, isTrue);
+    expect(ScopesFailure.of(refusal('WR_OFF')).reloads, isTrue);
+    expect(ScopesFailure.of(refusal('NOT_TEAM_SCOPE')).reloads, isTrue);
+    expect(ScopesFailure.of(noSignal()).reloads, isFalse, reason: 'the dialog keeps its op id for a retry');
+    expect(ScopesFailure.of(refusal('BAD_NOTE')).reloads, isFalse);
+  });
+
   testWidgets('WR_OFF has its own bilingual message', (tester) async {
     final remote = twoScopes()..setError = refusal('WR_OFF');
     await open(tester, remote);
@@ -216,6 +285,18 @@ void main() {
   test('ScopesUnavailable is a plain exception', () {
     expect(const ScopesUnavailable().toString(), 'ScopesUnavailable');
   });
+}
+
+/// A remote whose setScope commits on the server and then loses the answer.
+class _LostAnswerRemote extends FakeScopesRemote {
+  _LostAnswerRemote(super.view);
+
+  @override
+  Future<TeamScopeCard> setScope(String opId, String folderId, String subItemId, bool started, String note) async {
+    final card = await super.setScope(opId, folderId, subItemId, started, note);
+    view = TeamScopesView([for (final f in view.folders) f.withCard(card)]);
+    throw noSignal();
+  }
 }
 
 /// A remote whose setScope waits for the test.

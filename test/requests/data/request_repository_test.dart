@@ -361,7 +361,7 @@ void main() {
           DraftLine.fromCatalog('x2', pipe).copyWith(quantity: '2', scopePick: pick),
         ]);
 
-    Future<void> cacheScopes([FolderScopes f = siteScopes]) => db.replaceFolderScopes('u1', [f.toJson()]);
+    Future<void> cacheScopes([FolderScopes f = siteScopes]) => db.replaceScopes('u1', folders: [f.toJson()]);
 
     test("a pick queues the pick op right after its submit, carrying the submit's own id and the line position", () async {
       await cacheScopes();

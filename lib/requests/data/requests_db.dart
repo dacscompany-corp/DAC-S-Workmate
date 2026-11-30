@@ -72,16 +72,18 @@ class RequestsDb {
     if (from < 2) await _createScopeTables(db);
   }
 
+  /// "if not exists": the app and the background sync can both find a
+  /// version-1 file and both run the upgrade; the second must still open it.
   static Future<void> _createScopeTables(Database db) async {
     await db.execute('''
-      create table line_scopes (
+      create table if not exists line_scopes (
         worker_id text not null,
         line_id text not null,
         json text not null,
         primary key (worker_id, line_id)
       )''');
     await db.execute('''
-      create table folder_scopes (
+      create table if not exists folder_scopes (
         worker_id text not null,
         work_folder_id text not null,
         json text not null,
@@ -274,16 +276,9 @@ class RequestsDb {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
 
-  /// The newest answer replaces the old one whole (a line that left the
-  /// answer must not keep a stale scope line).
-  Future<void> replaceLineScopes(String workerId, Map<String, Map<String, dynamic>> byLine) => _db.transaction((txn) async {
-        await txn.delete('line_scopes', where: 'worker_id = ?', whereArgs: [workerId]);
-        for (final e in byLine.entries) {
-          await txn.insert('line_scopes', {'worker_id': workerId, 'line_id': e.key, 'json': jsonEncode(e.value)});
-        }
-      });
-
-  /// Both caches in one transaction; a null half is left as it was.
+  /// Both caches in one transaction; a null half is left as it was. The
+  /// newest answer replaces the old one whole (a line that left the answer
+  /// must not keep a stale scope line).
   Future<void> replaceScopes(String workerId, {Map<String, Map<String, dynamic>>? lines, List<Map<String, dynamic>>? folders}) =>
       _db.transaction((txn) async {
         if (lines != null) {
@@ -304,13 +299,6 @@ class RequestsDb {
         for (final m in await _db.query('line_scopes', where: 'worker_id = ?', whereArgs: [workerId]))
           m['line_id']! as String: Map<String, dynamic>.from(jsonDecode(m['json']! as String) as Map),
       };
-
-  Future<void> replaceFolderScopes(String workerId, List<Map<String, dynamic>> folders) => _db.transaction((txn) async {
-        await txn.delete('folder_scopes', where: 'worker_id = ?', whereArgs: [workerId]);
-        for (final f in folders) {
-          await txn.insert('folder_scopes', {'worker_id': workerId, 'work_folder_id': f['work_folder_id']! as String, 'json': jsonEncode(f)});
-        }
-      });
 
   Future<List<Map<String, dynamic>>> folderScopes(String workerId) async => [
         for (final m in await _db.query('folder_scopes', where: 'worker_id = ?', whereArgs: [workerId], orderBy: 'work_folder_id'))

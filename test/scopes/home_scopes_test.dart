@@ -6,6 +6,7 @@ import 'package:workmate/auth/worker_profile.dart';
 import 'package:workmate/profile/account_services.dart';
 import 'package:workmate/requests/requests_services.dart';
 import 'package:workmate/scopes/data/scopes_remote.dart';
+import 'package:workmate/scopes/data/team_scopes_memory.dart';
 import 'package:workmate/scopes/domain/team_scope.dart';
 import 'package:workmate/ui/home_shell.dart';
 import 'package:workmate/ui/theme.dart';
@@ -25,7 +26,7 @@ Widget still(Widget w) => MaterialApp(
       home: w,
     );
 
-Future<void> showShell(WidgetTester tester, WorkerProfile who, ScopesRemote remote) async {
+Future<void> showShell(WidgetTester tester, WorkerProfile who, ScopesRemote remote, {TeamScopesMemory? memory}) async {
   useTallPhone(tester);
   await tester.pumpWidget(still(HomeShell(
     worker: who,
@@ -45,6 +46,7 @@ Future<void> showShell(WidgetTester tester, WorkerProfile who, ScopesRemote remo
     requests: RequestsServices(api: FakeRequestsApi(), takePhoto: (_) async => null),
     workPlan: WorkPlanServices(api: FakeWorkPlanApi(), takePhoto: (_) async => null),
     scopes: remote,
+    scopesMemory: memory,
   )));
   await tester.pumpAndSettle();
 }
@@ -76,6 +78,34 @@ void main() {
     expect(remote.reads, 0);
     expect(find.byKey(const Key('team-scopes-row')), findsNothing);
     expect(find.byKey(const Key('shortcut-new-request')), findsOneWidget);
+  });
+
+  // An offline launch: "Needs signal" only where this leader's last online
+  // answer showed the row (final review 9).
+  testWidgets('offline, the last online answer showed the row: Team scopes · Needs signal', (tester) async {
+    final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 4)]))..readError = noSignal();
+    await showShell(tester, leader, remote, memory: FakeTeamScopesMemory({'u5': true}));
+    expect(find.byKey(const Key('team-scopes-row')), findsOneWidget);
+    expect(find.text('Needs signal'), findsOneWidget);
+  });
+
+  testWidgets('offline on a first launch (nothing remembered): no row', (tester) async {
+    final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 4)]))..readError = noSignal();
+    await showShell(tester, leader, remote, memory: FakeTeamScopesMemory({'u1': true}));
+    expect(find.byKey(const Key('team-scopes-row')), findsNothing, reason: "another worker's answer is not this one");
+    expect(find.text('Needs signal'), findsNothing);
+  });
+
+  testWidgets('offline after an answer with no scopes (Work Readiness off everywhere): no dead row', (tester) async {
+    final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 4)]))..readError = noSignal();
+    await showShell(tester, leader, remote, memory: FakeTeamScopesMemory({'u5': false}));
+    expect(find.byKey(const Key('team-scopes-row')), findsNothing);
+  });
+
+  testWidgets('an online answer is remembered for this leader', (tester) async {
+    final memory = FakeTeamScopesMemory();
+    await showShell(tester, leader, FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 4)])), memory: memory);
+    expect(memory.shown, {'u5': true});
   });
 
   testWidgets('coming back to the app reads Team scopes again', (tester) async {
