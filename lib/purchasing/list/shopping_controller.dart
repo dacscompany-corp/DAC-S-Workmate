@@ -85,8 +85,11 @@ class ShoppingController extends ChangeNotifier {
   }
 
   /// Whether the Can buy now · On hold · All segment shows: only while some
-  /// line has a scope that is switched on (why is not 'off').
-  bool get showScopeSegment => _view.lines.any((l) => l.scope != null && l.scope!.why != 'off');
+  /// line is held or released by a real scope. wr_line_state answers 'tool'
+  /// before it reads the project's switch, and 'no_boq' for a project without
+  /// a BOQ, so neither (nor 'off') means Work Readiness is on.
+  bool get showScopeSegment => _view.lines.any((l) => l.scope != null && !_noScopeWhy.contains(l.scope!.why));
+  static const _noScopeWhy = {'off', 'no_boq', 'tool'};
 
   /// Every entry the week and project filters leave, before the segment.
   List<ShoppingEntry> get _entries {

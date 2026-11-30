@@ -65,6 +65,31 @@ void main() {
       expect(c.sections.unassigned.map((e) => e.line.lineId), ['a', 'b']);
     });
 
+    // wr_line_state answers 'tool' before it reads the project's switch, and
+    // 'no_boq' for a project without a BOQ: neither means Work Readiness is on.
+    test('hidden for a list of only tool lines, or only no_boq lines, or a mix of tool / off / no_boq', () async {
+      const tool = LineScope(state: 'now', why: 'tool');
+      const noBoq = LineScope(state: 'now', why: 'no_boq');
+      const off = LineScope(state: 'now', why: 'off');
+      expect((await opened(api, [line('t1', scope: tool), line('t2', scope: tool)])).showScopeSegment, isFalse, reason: 'tools only');
+      expect((await opened(api, [line('n1', scope: noBoq), line('n2', scope: noBoq)])).showScopeSegment, isFalse, reason: 'no_boq only');
+      final mixed = await opened(api, [line('t', scope: tool), line('o', scope: off), line('n', scope: noBoq), line('x')]);
+      expect(mixed.showScopeSegment, isFalse, reason: 'tool / off / no_boq / none');
+      expect(mixed.sections.unassigned.map((e) => e.line.lineId), ['t', 'o', 'n', 'x'], reason: 'the list as today');
+      for (final s in [started, notStarted, noScope, const LineScope(state: 'hold', why: 'pick_scope'), const LineScope(state: 'hold', why: 'gone')]) {
+        expect((await opened(api, [line('t', scope: tool), line('s', scope: s)])).showScopeSegment, isTrue, reason: s.why);
+      }
+    });
+
+    testWidgets('tools only: no segment on screen', (tester) async {
+      useTallPhone(tester);
+      final c = await opened(api, [line('t', scope: const LineScope(state: 'now', why: 'tool'))]);
+      await tester.pumpWidget(MaterialApp(theme: workMateTheme(), home: Scaffold(body: ShoppingListScreen(controller: c))));
+      expect(find.byKey(const Key('state-now')), findsNothing);
+      expect(find.textContaining('Can buy now'), findsNothing);
+      expect(find.text('Item t'), findsOneWidget);
+    });
+
     test('a hold of any why is held for the buyer; a tool line is state now already', () async {
       final c = await opened(api, [line('a', scope: const LineScope(state: 'hold', why: 'gone')), line('t', scope: const LineScope(state: 'now', why: 'tool'))]);
       expect(c.stateCounts, (now: 1, hold: 1, all: 2));

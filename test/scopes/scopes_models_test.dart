@@ -24,6 +24,16 @@ void main() {
     expect(ls('started', state: 'now').onHold, isFalse);
   });
 
+  test('to_buy: read from the server, a missing key reads as true, kept in the offline copy', () {
+    expect(LineScope.fromJson({'state': 'hold', 'why': 'not_started'}).toBuy, isTrue, reason: 'a server before the fix');
+    expect(LineScope.fromJson({'state': 'hold', 'why': 'not_started', 'to_buy': true}).toBuy, isTrue);
+    expect(LineScope.fromJson({'state': 'hold', 'why': 'not_started', 'to_buy': false}).toBuy, isFalse);
+    expect(LineScope.fromJson({'state': 'hold', 'why': 'not_started', 'to_buy': null}).toBuy, isTrue);
+    final bought = LineScope.fromJson({'state': 'hold', 'why': 'not_started', 'scope_name': 'Wall', 'sub_item_id': 's', 'to_buy': false});
+    expect(bought.toJson(), {'state': 'hold', 'why': 'not_started', 'scope_name': 'Wall', 'sub_item_id': 's', 'to_buy': false});
+    expect(LineScope.fromJson(bought.toJson()).toBuy, isFalse);
+  });
+
   test('fitsFor: the contract beats the team beats the position', () {
     FolderScopes f({List<String> contract = const [], Map<String, List<String>> teams = const {}, List<String> position = const []}) =>
         FolderScopes(workFolderId: 'f', contract: contract, teams: teams, position: position);

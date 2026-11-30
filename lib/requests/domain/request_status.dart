@@ -20,10 +20,6 @@ LineProgress lineProgress(RemoteLine l) {
   return arranged == l.portions.length ? LineProgress.arranged : LineProgress.partlyArranged;
 }
 
-/// Something is still to buy on this line: not cancelled and not fully
-/// arranged. Only such a line can be "on hold" on the phone.
-bool lineStillToBuy(RemoteLine l) => !l.cancelled && lineProgress(l) != LineProgress.arranged;
-
 /// A received request's state. Something not yet sent, or refused, outranks
 /// what the server says.
 SyncState remoteState(RemoteRequest r, {required bool pending, required bool failed}) {

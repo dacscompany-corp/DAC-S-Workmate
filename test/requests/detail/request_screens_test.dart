@@ -355,8 +355,11 @@ void main() {
       expect(find.text('Why on hold?'), findsNothing);
     });
 
-    testWidgets('an arranged line shows the muted "Scope: X", and counts for no box', (tester) async {
-      api.view = RequestsView(entries: [withLines([scopeLineDoc('l1', arranged: true)])], lineScopes: const {'l1': hold});
+    // to_buy is the server's Still to buy > 0 (0126), the office's own figure.
+    const bought = LineScope(state: 'hold', why: 'not_started', scopeName: 'Wall Works', subItemId: 's-wall', toBuy: false);
+
+    testWidgets('a bought line on a scope not started: muted "Scope: X", not on hold, no box', (tester) async {
+      api.view = RequestsView(entries: [withLines([scopeLineDoc('l1')])], lineScopes: const {'l1': bought});
       await showDetail(tester, 'r1');
       final line = find.descendant(of: find.byKey(const Key('line-l1')), matching: find.text('Scope: Wall Works'));
       expect(line, findsOneWidget);
@@ -364,6 +367,44 @@ void main() {
       expect(find.textContaining('On hold'), findsNothing);
       expect(find.byIcon(Icons.pause_circle_outline), findsNothing);
       expect(find.text('Why on hold?'), findsNothing);
+    });
+
+    testWidgets('an arranged line with something still to buy IS on hold: brown line and the box', (tester) async {
+      api.view = RequestsView(entries: [withLines([scopeLineDoc('l1', arranged: true)])], lineScopes: const {'l1': hold});
+      await showDetail(tester, 'r1');
+      final line = find.descendant(of: find.byKey(const Key('line-l1')), matching: find.text('On hold until Wall Works starts'));
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).style?.color, WmColors.brown);
+      expect(find.text('Why on hold?'), findsOneWidget);
+    });
+
+    testWidgets('a bought line with no scope yet shows nothing (never "the office picks")', (tester) async {
+      api.view = RequestsView(
+        entries: [withLines([scopeLineDoc('l1'), scopeLineDoc('l2')])],
+        lineScopes: const {
+          'l1': LineScope(state: 'hold', why: 'needs_scope', toBuy: false),
+          'l2': LineScope(state: 'hold', why: 'gone', scopeName: 'Old Works', toBuy: false),
+        },
+      );
+      await showDetail(tester, 'r1');
+      expect(find.byKey(const Key('line-scope-l1')), findsNothing);
+      expect(find.text('Scope: the office picks'), findsNothing);
+      final gone = find.descendant(of: find.byKey(const Key('line-l2')), matching: find.text('Scope: Old Works'));
+      expect(gone, findsOneWidget, reason: 'a scope name exists: muted "Scope: X"');
+      expect(tester.widget<Text>(gone).style?.color, WmColors.textMuted);
+      expect(find.text('Why on hold?'), findsNothing);
+    });
+
+    testWidgets('the box follows only the lines still to buy: a bought line beside a held one', (tester) async {
+      api.view = RequestsView(
+        entries: [withLines([scopeLineDoc('l1'), scopeLineDoc('l2')])],
+        lineScopes: const {'l1': hold, 'l2': LineScope(state: 'hold', why: 'not_started', scopeName: 'Ceiling Works', toBuy: false)},
+      );
+      await showDetail(tester, 'r1');
+      expect(find.text('On hold until Wall Works starts', skipOffstage: false), findsOneWidget);
+      expect(find.text('Scope: Ceiling Works', skipOffstage: false), findsOneWidget);
+      expect(find.text('Why on hold?'), findsOneWidget, reason: 'one held scope: the box names it');
+      expect(find.textContaining('once Wall Works starts'), findsOneWidget);
     });
 
     testWidgets('a mixed request: only the not-started line counts, the box names its scope', (tester) async {

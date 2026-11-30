@@ -141,7 +141,7 @@ class _EntryCard extends StatelessWidget {
     final who = r != null && !r.mine ? 'From ${r.requesterName} · ' : '';
     final delivery = r == null ? null : nextDelivery([r], DateTime.now());
     final stage = stageOf(entry.state);
-    final holdChip = r == null ? null : onHoldChip(heldLines([for (final l in r.lines) (l.id, lineStillToBuy(l))], lineScopes));
+    final holdChip = r == null ? null : onHoldChip(heldLines([for (final l in r.lines) (l.id, l.cancelled)], lineScopes));
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       // A white Material under the InkWell, so the tap ripple shows.

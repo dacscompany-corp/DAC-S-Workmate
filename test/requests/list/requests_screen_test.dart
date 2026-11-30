@@ -145,13 +145,27 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('hold-chip-r1')), matching: find.byIcon(Icons.pause_circle)), findsOneWidget);
     });
 
-    testWidgets('cancelled and arranged lines are not counted', (tester) async {
+    testWidgets('cancelled and bought lines are not counted; an arranged line still to buy is', (tester) async {
       api.view = RequestsView(
-        entries: [withLines([scopeLineDoc('l1'), scopeLineDoc('l2', cancelled: true), scopeLineDoc('l3', arranged: true)])],
-        lineScopes: const {'l1': hold, 'l2': hold, 'l3': hold},
+        entries: [withLines([scopeLineDoc('l1'), scopeLineDoc('l2', cancelled: true), scopeLineDoc('l3', arranged: true), scopeLineDoc('l4')])],
+        lineScopes: const {
+          'l1': hold,
+          'l2': hold,
+          'l3': hold,
+          'l4': LineScope(state: 'hold', why: 'not_started', scopeName: 'Wall Works', toBuy: false),
+        },
       );
       await show(tester);
-      expect(find.text('1 on hold · Wall Works'), findsOneWidget);
+      expect(find.text('2 on hold · Wall Works'), findsOneWidget);
+    });
+
+    testWidgets('only bought lines: no chip', (tester) async {
+      api.view = RequestsView(
+        entries: [withLines([scopeLineDoc('l1')])],
+        lineScopes: const {'l1': LineScope(state: 'hold', why: 'not_started', scopeName: 'Wall Works', toBuy: false)},
+      );
+      await show(tester);
+      expect(find.textContaining('on hold'), findsNothing);
     });
 
     testWidgets('a line waiting for a scope pick is not counted; none counted means no chip', (tester) async {
