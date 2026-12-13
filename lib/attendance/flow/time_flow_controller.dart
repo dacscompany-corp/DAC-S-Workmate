@@ -244,9 +244,12 @@ class TimeFlowController extends ChangeNotifier {
     // so an OFFLINE worker is told at the gate instead of days later.
     final check = checkLocation(fix, project.geofence, minAccuracyMetres: minAccuracyMetres);
     // requireGeofence stays FALSE on the device: whether a fence is mandatory
-    // is the server's ruling, against config the phone does not hold.
-    if (locationRefuses(check.status, requireGeofence: false)) {
-      _failure = failureForRefusal(check.status) ?? AttendanceFailure.unexpected;
+    // is the server's ruling, against config the phone does not hold. An Office
+    // the phone holds no fence for is likewise sent, never refused here (0129).
+    // 0129: an Office is strict - anything short of verified refuses.
+    final strict = project.system == ProjectSystem.office;
+    if (locationRefuses(check.status, requireGeofence: false, strict: strict)) {
+      _failure = failureForRefusal(check.status, strict: strict) ?? AttendanceFailure.unexpected;
       _submitting = false;
       _notify();
       return;

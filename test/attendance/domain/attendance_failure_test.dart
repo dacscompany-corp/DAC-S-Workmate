@@ -30,6 +30,8 @@ void main() {
       'LOCATION_DISABLED': AttendanceFailure.locationDisabled,
       'PROJECT_GEOFENCE_UNAVAILABLE': AttendanceFailure.projectGeofenceUnavailable,
       'APP_UPDATE_REQUIRED': AttendanceFailure.appUpdateRequired,
+      'OFFICE_LOCATION_UNSURE': AttendanceFailure.officeLocationUnsure,
+      'PLACE_NOT_ALLOWED': AttendanceFailure.placeNotAllowed,
       'EVENT_ID_CONFLICT': AttendanceFailure.unexpected,
       'EVENT_ID_REQUIRED': AttendanceFailure.unexpected,
     };

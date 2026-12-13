@@ -174,6 +174,55 @@ void main() {
     expect(c.step, FlowStep.confirmed);
   });
 
+  group('Office places (0129)', () {
+    const office = AttendanceProject(system: ProjectSystem.office, id: 'o1', name: "DAC's Office");
+    const fence = Geofence(latitude: 14.5995, longitude: 120.9842, radiusMetres: 40);
+
+    Future<TimeFlowController> officeDescribe() async {
+      final c = flow();
+      await c.loadProjects();
+      c.selectProject(office.key);
+      c.confirmProject();
+      await c.photoTaken('/nope/raw.jpg', shutter, mirrored: false);
+      c.acceptPhoto();
+      return c;
+    }
+
+    test('a vague fix at an Office is refused on the phone and nothing is sent', () async {
+      attendance.projects = [office.withGeofence(fence)];
+      device.fix = const DeviceFix(latitude: 14.5995, longitude: 120.9842, accuracyMetres: 300);
+      final c = await officeDescribe();
+      await c.submit();
+      expect(c.failure, AttendanceFailure.officeLocationUnsure);
+      expect(attendance.submitted, isEmpty);
+    });
+
+    test('an Office with no cached fence is sent, not refused here (the server judges)', () async {
+      attendance.projects = [office];
+      device.fix = const DeviceFix(latitude: 14.5995, longitude: 120.9842, accuracyMetres: 8);
+      final c = await officeDescribe();
+      await c.submit();
+      expect(c.failure, isNull);
+      expect(attendance.submitted.single.projectSystem, ProjectSystem.office);
+    });
+
+    test('outside a known Office fence is still refused on the phone', () async {
+      attendance.projects = [office.withGeofence(fence)];
+      device.fix = const DeviceFix(latitude: 14.6095, longitude: 120.9842, accuracyMetres: 8);
+      final c = await officeDescribe();
+      await c.submit();
+      expect(c.failure, AttendanceFailure.outsideRadius);
+      expect(attendance.submitted, isEmpty);
+    });
+
+    test('crew with no fence and no fix is unchanged: recorded, not refused', () async {
+      device.fix = const DeviceFix();
+      final c = await atDescribe();
+      await c.submit();
+      expect(c.failure, isNull);
+      expect(attendance.submitted.single.locationStatus, 'location_unavailable');
+    });
+  });
   test('a second tap while sending does nothing', () async {
     final c = await atDescribe();
     attendance.submitGate = Completer();

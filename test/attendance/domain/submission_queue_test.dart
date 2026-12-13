@@ -72,6 +72,8 @@ void main() {
       AttendanceFailure.noOwnerAssigned,
       AttendanceFailure.accountInactive,
       AttendanceFailure.notAWorker,
+      AttendanceFailure.officeLocationUnsure,
+      AttendanceFailure.placeNotAllowed,
     ]) {
       expect(outcomeFor(f), QueueOutcome.failPermanently, reason: f.name);
     }

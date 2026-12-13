@@ -65,6 +65,9 @@ QueueOutcome outcomeFor(AttendanceFailure failure) => switch (failure) {
       AttendanceFailure.noOwnerAssigned ||
       AttendanceFailure.accountInactive ||
       AttendanceFailure.notAWorker ||
+      // 0129: the same frozen fix / the same place would earn the same refusal.
+      AttendanceFailure.officeLocationUnsure ||
+      AttendanceFailure.placeNotAllowed ||
       // 0119: the same photos and note would earn the same refusal.
       AttendanceFailure.workProofRefused =>
         QueueOutcome.failPermanently,

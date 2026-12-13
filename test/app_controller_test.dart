@@ -9,6 +9,7 @@ import 'package:workmate/app_controller.dart';
 import 'package:workmate/auth/auth_backend.dart';
 import 'package:workmate/auth/auth_repository.dart';
 import 'package:workmate/auth/login_failure.dart';
+import 'package:workmate/auth/ojt_access.dart';
 import 'package:workmate/auth/session_gate.dart';
 import 'package:workmate/auth/sign_in_api.dart';
 import 'package:workmate/auth/worker_cache.dart';
@@ -16,6 +17,7 @@ import 'package:workmate/purchasing/buyer_access.dart';
 import 'package:workmate/terms/terms_repository.dart';
 import 'package:workmate/update/app_update_repository.dart';
 
+import 'auth/ojt_access_test.dart' show FakeOjtBackend;
 import 'purchasing/buyer_access_test.dart' show FakeBuyerBackend;
 
 class ExplodingCache extends WorkerCache {
@@ -51,8 +53,11 @@ class FakeAuth implements AuthBackend {
 class FakeTerms implements TermsBackend {
   Set<String>? versions = {};
   bool offline = false;
+  Completer<void>? gate;
+  Completer<void>? acceptGate;
   @override
   Future<Set<String>> acceptedVersions(String workerId) async {
+    await gate?.future;
     if (offline) throw const SocketException('down');
     return versions!;
   }
@@ -61,7 +66,9 @@ class FakeTerms implements TermsBackend {
   @override
   Future<void> insertEvidence(Map<String, dynamic> row) async {}
   @override
-  Future<void> insertAcceptance(Map<String, dynamic> row) async {}
+  Future<void> insertAcceptance(Map<String, dynamic> row) async {
+    await acceptGate?.future;
+  }
 }
 
 class FakeSource implements ReleaseSource {
@@ -214,6 +221,216 @@ void main() {
     final c = await build();
     await c.start();
     expect((c.state as SignedOut).notice, LoginFailure.notAWorker);
+  });
+
+  group('0129 OJT', () {
+    late FakeOjtBackend ojtBackend;
+    late SharedPreferences prefs;
+
+    Future<AppController> buildOjt() async {
+      prefs = await SharedPreferences.getInstance();
+      final cache = WorkerCache(prefs);
+      return AppController(
+        auth: AuthRepository(
+            api: SignInApi(MockClient((_) async => http.Response('', 401))), backend: authBackend, cache: cache),
+        terms: TermsRepository(backend: termsBackend, cache: cache, userAgent: 'test'),
+        updates: AppUpdateRepository(
+            source: source, prefs: prefs, installedVersionCode: 1000,
+            download: MockClient((_) async => http.Response('', 404)), cacheDir: () async => Directory.systemTemp),
+        nudges: nudges.stream,
+        ojt: OjtAccess(backend: ojtBackend, prefs: prefs),
+      );
+    }
+
+    void signedInWorker() {
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 'u1', 'role': 'worker', 'status': 'active'};
+      termsBackend.versions = {'2026-09-v3'};
+    }
+
+    setUp(() => ojtBackend = FakeOjtBackend());
+
+    test('OJT worker: Ready.ojt is true and survives an offline restart', () async {
+      signedInWorker();
+      var c = await buildOjt();
+      await c.start();
+      expect((c.state as Ready).ojt, isTrue);
+      ojtBackend.offline = true;
+      c = await buildOjt();
+      await c.start();
+      expect((c.state as Ready).ojt, isTrue);
+    });
+
+    test('a crew worker is never OJT', () async {
+      signedInWorker();
+      ojtBackend.answer = false;
+      final c = await buildOjt();
+      await c.start();
+      expect((c.state as Ready).ojt, isFalse);
+    });
+
+    test('ojt_me unreachable with nothing saved → not OJT', () async {
+      signedInWorker();
+      ojtBackend.offline = true;
+      final c = await buildOjt();
+      await c.start();
+      expect((c.state as Ready).ojt, isFalse);
+    });
+
+    test('accepting the Terms sets ojt from the server', () async {
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 'u1', 'role': 'worker', 'status': 'active'};
+      termsBackend.versions = {};
+      final c = await buildOjt();
+      await c.start();
+      expect(c.state, isA<NeedsTerms>());
+      expect(await c.acceptTerms(), isNull);
+      expect((c.state as Ready).ojt, isTrue);
+    });
+
+    test('on resume a changed answer re-emits Ready; an unchanged one does not', () async {
+      signedInWorker();
+      final c = await buildOjt();
+      await c.start();
+      var notified = 0;
+      c.addListener(() => notified++);
+      await c.refreshOjt();
+      expect(notified, 0);
+      ojtBackend.answer = false;
+      await c.refreshOjt();
+      expect(notified, 1);
+      expect((c.state as Ready).ojt, isFalse);
+    });
+
+    test('the OJT question is asked while the Terms check is still waiting (start-up is not slower)', () async {
+      signedInWorker();
+      termsBackend.gate = Completer<void>();
+      final c = await buildOjt();
+      final started = c.start();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(termsBackend.gate!.isCompleted, isFalse);
+      expect(ojtBackend.asked, 1, reason: 'ojt_me was asked before the Terms answer arrived');
+      expect(c.state, isA<Starting>());
+      termsBackend.gate!.complete();
+      await started;
+      expect((c.state as Ready).ojt, isTrue);
+      expect(ojtBackend.asked, 1);
+    });
+
+    test('accepting the Terms asks ojt_me alongside the save, not after it', () async {
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 'u1', 'role': 'worker', 'status': 'active'};
+      termsBackend.versions = {};
+      final c = await buildOjt();
+      await c.start();
+      expect(c.state, isA<NeedsTerms>());
+      final asked = ojtBackend.asked;
+      termsBackend.acceptGate = Completer<void>();
+      final accepting = c.acceptTerms();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(termsBackend.acceptGate!.isCompleted, isFalse);
+      expect(ojtBackend.asked, asked + 1);
+      termsBackend.acceptGate!.complete();
+      expect(await accepting, isNull);
+      expect((c.state as Ready).ojt, isTrue);
+    });
+
+    test('refreshOjt: signed out while the answer travels - nothing is saved again', () async {
+      signedInWorker();
+      final c = await buildOjt();
+      await c.start();
+      ojtBackend.gate = Completer<void>();
+      final refreshing = c.refreshOjt();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await c.signOut();
+      expect(c.state, isA<SignedOut>());
+      ojtBackend.gate!.complete();
+      await refreshing;
+      expect(c.state, isA<SignedOut>());
+      expect(prefs.containsKey('ojt.u1'), isFalse);
+    });
+
+    test('refreshOjt: another account signed in while the answer travels - it changes nothing for them', () async {
+      signedInWorker();
+      final c = await buildOjt();
+      await c.start();
+      ojtBackend.gate = Completer<void>();
+      final gate = ojtBackend.gate!;
+      final refreshing = c.refreshOjt();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      ojtBackend
+        ..gate = null
+        ..answer = false;
+      authBackend.row = {'id': 'u2', 'role': 'worker', 'status': 'active'};
+      await c.retryStartup();
+      expect((c.state as Ready).worker.id, 'u2');
+      expect((c.state as Ready).ojt, isFalse);
+      ojtBackend.answer = true;
+      gate.complete();
+      await refreshing;
+      expect((c.state as Ready).worker.id, 'u2');
+      expect((c.state as Ready).ojt, isFalse, reason: 'u1 answer is not applied to u2');
+      expect(prefs.containsKey('ojt.u1'), isFalse);
+    });
+
+    test('refreshOjt: not Ready, it never asks', () async {
+      final c = await buildOjt();
+      await c.refreshOjt();
+      expect(ojtBackend.asked, 0);
+      await c.start();
+      expect(c.state, isA<SignedOut>());
+      await c.refreshOjt();
+      expect(ojtBackend.asked, 0);
+    });
+
+    test('a buyer account never asks ojt_me', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final cache = WorkerCache(prefs);
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 's1', 'role': 'staff', 'status': 'active'};
+      final c = AppController(
+        auth: AuthRepository(
+            api: SignInApi(MockClient((_) async => http.Response('', 401))), backend: authBackend, cache: cache),
+        terms: TermsRepository(backend: termsBackend, cache: cache, userAgent: 'test'),
+        updates: AppUpdateRepository(
+            source: source, prefs: prefs, installedVersionCode: 1000,
+            download: MockClient((_) async => http.Response('', 404)), cacheDir: () async => Directory.systemTemp),
+        nudges: nudges.stream,
+        buyers: BuyerAccess(backend: FakeBuyerBackend(), prefs: prefs),
+        ojt: OjtAccess(backend: ojtBackend, prefs: prefs),
+      );
+      await c.start();
+      expect(c.state, isA<BuyerReady>());
+      await c.refreshOjt();
+      await c.signOut();
+      expect(ojtBackend.asked, 0);
+    });
+
+    test('signing out from the Terms screen forgets the saved answer too', () async {
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 'u1', 'role': 'worker', 'status': 'active'};
+      termsBackend.versions = {};
+      final c = await buildOjt();
+      await c.start();
+      expect(c.state, isA<NeedsTerms>());
+      expect(prefs.containsKey('ojt.u1'), isTrue);
+      await c.signOut();
+      expect(prefs.containsKey('ojt.u1'), isFalse);
+    });
+
+    test('sign-out forgets the saved OJT state', () async {
+      signedInWorker();
+      final c = await buildOjt();
+      await c.start();
+      expect(prefs.containsKey('ojt.u1'), isTrue);
+      await c.signOut();
+      expect(prefs.containsKey('ojt.u1'), isFalse);
+    });
   });
 
   group('2A-3b buyers', () {

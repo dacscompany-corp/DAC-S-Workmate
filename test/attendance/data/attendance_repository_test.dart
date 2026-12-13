@@ -262,6 +262,24 @@ void main() {
     await expectLater(repo.history('2026-08-01', '2026-08-02'), throwsA(isA<SocketException>()));
   });
 
+  test('a fence fetch that failed keeps the cached Office fence; crew caching is unchanged', () async {
+    const fence = Geofence(latitude: 14.5, longitude: 121, radiusMetres: 40);
+    await db.replaceProjects('w1', [
+      const AttendanceProject(system: ProjectSystem.office, id: 'o1', name: 'Office', geofence: fence),
+      const AttendanceProject(system: ProjectSystem.pc, id: 'p1', name: 'ABC', geofence: fence),
+    ]);
+    remote.projectRows = [
+      const AttendanceProject(system: ProjectSystem.office, id: 'o1', name: 'Office'),
+      const AttendanceProject(system: ProjectSystem.pc, id: 'p1', name: 'ABC'),
+    ];
+    final out = await repo.activeProjects();
+    expect(out.firstWhere((p) => p.key == 'office:o1').geofence?.radiusMetres, 40);
+    expect(out.firstWhere((p) => p.key == 'pc:p1').geofence, isNull);
+    final cached = await db.projects('w1');
+    expect(cached.firstWhere((p) => p.key == 'office:o1').geofence?.radiusMetres, 40);
+    expect(cached.firstWhere((p) => p.key == 'pc:p1').geofence, isNull);
+  });
+
   test('projects: a fresh list replaces the cache; offline serves the cache', () async {
     remote.projectRows = [const AttendanceProject(system: ProjectSystem.pc, id: 'p2', name: 'New Site')];
     expect((await repo.activeProjects()).single.id, 'p2');

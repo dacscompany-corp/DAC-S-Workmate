@@ -28,6 +28,7 @@ import 'attendance/sync/upload_scheduler.dart';
 import 'attendance/ui/attendance_copy.dart';
 import 'auth/auth_backend.dart';
 import 'auth/auth_repository.dart';
+import 'auth/ojt_access.dart';
 import 'auth/session_storage.dart';
 import 'auth/sign_in_api.dart';
 import 'auth/worker_cache.dart';
@@ -159,7 +160,8 @@ Future<void> main() async {
   final terms = TermsRepository(backend: SupabaseTermsBackend(client), cache: cache, userAgent: userAgent);
   // 2A-3b: office accounts that may buy (the server's pur_buyer() rule).
   final buyers = BuyerAccess(backend: SupabaseBuyerAccessBackend(client), prefs: prefs);
-  controller = AppController(auth: auth, terms: terms, updates: updates, nudges: nudges.events, buyers: buyers);
+  controller = AppController(auth: auth, terms: terms, updates: updates, nudges: nudges.events,
+      buyers: buyers, ojt: OjtAccess(backend: SupabaseOjtAccessBackend(client), prefs: prefs));
   // The home-screen widget follows every change to today, and every sign-in / sign-out.
   Future<void> publishWidget() => widgets.publish(attendance.db, attendance.currentWorkerId());
   final widgetSync = WidgetAppSync(publishWidget);

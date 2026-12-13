@@ -47,6 +47,12 @@ Bilingual failureCopy(AttendanceFailure f) => switch (f) {
       AttendanceFailure.projectGeofenceUnavailable => const Bilingual(
           'This project has no location set yet. Tell your admin — it cannot be fixed from the app.',
           'Wala pang nakatakdang lokasyon ang proyektong ito. Sabihan ang admin — hindi ito maaayos mula sa app.'),
+      AttendanceFailure.officeLocationUnsure => const Bilingual(
+          "Your phone can't confirm you're at the office. Go near a window or outside the door and try again.",
+          'Hindi makumpirma ng phone mo na nasa opisina ka. Lumapit sa bintana o lumabas sa pinto at subukan ulit.'),
+      AttendanceFailure.placeNotAllowed => const Bilingual(
+          "You can't clock in here. Choose your assigned place.",
+          'Hindi ka puwedeng mag-time in dito. Piliin ang lugar na naka-assign sa iyo.'),
       AttendanceFailure.appUpdateRequired => const Bilingual(
           'This app is out of date. Ask the office for the new version — your saved record will be sent after you update.',
           'Luma na ang app na ito. Humingi sa opisina ng bagong bersyon — maipapadala ang naka-save mong record pagkatapos mag-update.'),
@@ -69,6 +75,8 @@ bool worthRetrying(AttendanceFailure f) => switch (f) {
       // Walking a few metres into the open is exactly the fix for these two.
       AttendanceFailure.outsideRadius ||
       AttendanceFailure.projectGeofenceUnavailable ||
+      // 0129: stepping to a window is the fix.
+      AttendanceFailure.officeLocationUnsure ||
       // The phone-wide switch is two taps away; the retry then succeeds.
       AttendanceFailure.locationDisabled =>
         true,

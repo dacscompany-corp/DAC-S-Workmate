@@ -110,4 +110,24 @@ void main() {
     expect(failureForRefusal(LocationStatus.outsideRadius), AttendanceFailure.outsideRadius);
     expect(failureForRefusal(LocationStatus.verified), isNull);
   });
-}
+
+  test('strict (Office): everything but verified refuses, except a missing fence (the server judges that)', () {
+    for (final s in LocationStatus.values) {
+      final refuses = s != LocationStatus.verified && s != LocationStatus.projectGeofenceUnavailable;
+      expect(locationRefuses(s, requireGeofence: false, strict: true), refuses, reason: s.name);
+      // No strict refusal may fall back to "Something went wrong".
+      if (refuses) expect(failureForRefusal(s, strict: true), isNotNull, reason: s.name);
+    }
+    expect(failureForRefusal(LocationStatus.lowAccuracy, strict: true), AttendanceFailure.officeLocationUnsure);
+    expect(failureForRefusal(LocationStatus.locationUnavailable, strict: true), AttendanceFailure.officeLocationUnsure);
+    expect(failureForRefusal(LocationStatus.outsideRadius, strict: true), AttendanceFailure.outsideRadius);
+    expect(failureForRefusal(LocationStatus.verified, strict: true), isNull);
+  });
+  test('not strict: lowAccuracy and locationUnavailable still record (crew unchanged)', () {
+    for (final s in [LocationStatus.lowAccuracy, LocationStatus.locationUnavailable]) {
+      expect(locationRefuses(s, requireGeofence: false), isFalse, reason: s.name);
+      expect(locationRefuses(s, requireGeofence: false, strict: false), isFalse, reason: s.name);
+      expect(failureForRefusal(s), isNull, reason: s.name);
+    }
+    expect(locationRefuses(LocationStatus.projectGeofenceUnavailable, requireGeofence: false), isFalse);
+  });}

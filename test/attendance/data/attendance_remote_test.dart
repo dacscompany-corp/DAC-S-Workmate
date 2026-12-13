@@ -4,9 +4,9 @@ import 'package:workmate/attendance/data/submission_request.dart';
 import 'package:workmate/attendance/domain/attendance_record.dart';
 import 'package:workmate/attendance/domain/work_date.dart';
 
-SubmissionRequest req({DateTime? trusted, String? description = 'Block A'}) => SubmissionRequest(
+SubmissionRequest req({DateTime? trusted, String? description = 'Block A', ProjectSystem system = ProjectSystem.pc}) => SubmissionRequest(
       direction: TimeDirection.timeIn,
-      projectSystem: ProjectSystem.pc,
+      projectSystem: system,
       projectId: 'a1b2c3d4-0000-4000-8000-000000000001',
       capturedAt: DateTime.parse('2026-08-19T07:45:00+08:00'),
       trustedAt: trusted,
@@ -73,4 +73,23 @@ void main() {
     expect(fences['pc:a']!.radiusMetres, 200);
     expect(fences['pm:b']!.enabled, isFalse);
   });
-}
+
+  test('projectFromRow: office is kept (an older build dropped it)', () {
+    final p = projectFromRow({'project_system': 'office', 'project_id': 'o1', 'project_name': "DAC's Office"});
+    expect(p?.system, ProjectSystem.office);
+    expect(p?.key, 'office:o1');
+  });
+
+  test('newestFences keys an office fence by office_id', () {
+    final fences = newestFences([
+      {'project_system': 'office', 'office_id': 'o1', 'folder_id': null, 'pm_project_id': null, 'effective_from': '2026-12-01T00:00:00Z', 'latitude': 5, 'longitude': 6, 'radius_m': 40, 'enabled': true},
+    ]);
+    expect(fences.keys.toSet(), {'office:o1'});
+    expect(fences['office:o1']!.radiusMetres, 40);
+  });
+
+  test('an office request sends system office and the office id to the RPC', () {
+    final p = rpcParams(req(system: ProjectSystem.office), 'x');
+    expect(p['p_project_system'], 'office');
+    expect(p['p_project_id'], 'a1b2c3d4-0000-4000-8000-000000000001');
+  });}

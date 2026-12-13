@@ -5,7 +5,10 @@ import 'work_date.dart';
 /// PM -> construction_projects. Ids are only unique within a system.
 enum ProjectSystem {
   pc('pc'),
-  pm('pm');
+  pm('pm'),
+
+  /// 0129: an Office place (OJT interns). Its id is an office uuid, not a project.
+  office('office');
 
   const ProjectSystem(this.wire);
   final String wire;

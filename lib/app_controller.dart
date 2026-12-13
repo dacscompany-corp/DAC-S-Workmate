@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'auth/auth_repository.dart';
 import 'auth/login_failure.dart';
+import 'auth/ojt_access.dart';
 import 'auth/worker_profile.dart';
 import 'auth/workmate_access.dart';
 import 'purchasing/buyer_access.dart';
@@ -32,8 +33,11 @@ class TermsUnavailable extends AppState {
 }
 
 class Ready extends AppState {
-  Ready(this.worker);
+  Ready(this.worker, {this.ojt = false});
   final WorkerProfile worker;
+
+  /// 0129: an OJT intern's phone is attendance only (Home, History, Profile).
+  final bool ojt;
 }
 
 /// 2A-3b: an office account that may buy. Shopping list · My purchases ·
@@ -66,6 +70,7 @@ class AppController extends ChangeNotifier {
     required this.updates,
     required Stream<void> nudges,
     this.buyers,
+    this.ojt,
   }) {
     _nudgeSub = nudges.listen((_) => checkForUpdate());
   }
@@ -76,6 +81,9 @@ class AppController extends ChangeNotifier {
 
   /// 2A-3b. Null: an office account is turned away as before 0101.
   final BuyerAccess? buyers;
+
+  /// 0129. Null: nobody is an OJT account (tests that do not need it).
+  final OjtAccess? ojt;
   late final StreamSubscription<void> _nudgeSub;
 
   AppState _state = Starting();
@@ -119,16 +127,38 @@ class AppController extends ChangeNotifier {
     final eligibility = worker.eligibility();
     if (eligibility != Eligibility.allowed) {
       await auth.signOut();
+      await ojt?.forget(worker.id);
       return _set(SignedOut(
           notice: eligibility == Eligibility.accountInactive ? LoginFailure.accountInactive : LoginFailure.notAWorker));
     }
+    // Asked at the same time as the Terms check, never after it: the worst
+    // wait on a hanging connection stays what it was. decide never throws.
+    final ojtAnswer = _decideOjt(worker.id);
     switch (await terms.startupDecision(worker)) {
       case StartupDecision.ready:
-        _set(Ready(worker));
+        _set(Ready(worker, ojt: await ojtAnswer));
       case StartupDecision.mustAccept:
         _set(NeedsTerms(worker));
       case StartupDecision.unavailable:
         _set(TermsUnavailable(worker));
+    }
+  }
+
+  Future<bool> _decideOjt(String workerId) async => await ojt?.decide(workerId) ?? false;
+
+  /// On resume: a changed OJT answer re-emits Ready. Never throws; an
+  /// unreachable server keeps what the phone has (decide falls back to it).
+  Future<void> refreshOjt() async {
+    final s = _state;
+    if (s is! Ready || ojt == null) return;
+    final now = await _decideOjt(s.worker.id);
+    final after = _state;
+    if (after is Ready && after.worker.id == s.worker.id) {
+      if (after.ojt != now) _set(Ready(after.worker, ojt: now));
+    } else {
+      // Signed out (or another account) while the answer travelled: decide
+      // saved it after sign-out's forget, so take it back.
+      await ojt?.forget(s.worker.id);
     }
   }
 
@@ -187,8 +217,9 @@ class AppController extends ChangeNotifier {
     final s = _state;
     if (s is! NeedsTerms) return null;
     try {
+      final ojtAnswer = _decideOjt(s.worker.id);
       await terms.accept(s.worker);
-      _set(Ready(s.worker));
+      _set(Ready(s.worker, ojt: await ojtAnswer));
       return null;
     } catch (e) {
       return LoginFailure.of(e);
@@ -196,6 +227,10 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    final ojtWorker = switch (_state) {
+      Ready(:final worker) || NeedsTerms(:final worker) || TermsUnavailable(:final worker) => worker.id,
+      _ => null,
+    };
     final buyer = switch (_state) {
       BuyerReady(:final worker) || BuyingOff(:final worker) || BuyerUnavailable(:final worker) => worker.id,
       _ => null,
@@ -204,6 +239,7 @@ class AppController extends ChangeNotifier {
     _set(Starting());
     try {
       if (buyer != null) await buyers?.forget(buyer);
+      if (ojtWorker != null) await ojt?.forget(ojtWorker);
       await auth.signOut();
     } catch (_) {
       // The local session is cleared first; a failure must not strand the UI.

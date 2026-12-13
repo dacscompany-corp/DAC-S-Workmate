@@ -23,6 +23,12 @@ enum AttendanceFailure {
   locationPermissionDenied,
   locationDisabled,
   projectGeofenceUnavailable,
+
+  /// 0129: an Office needs a sure location; the phone could not give one.
+  officeLocationUnsure,
+
+  /// 0129: this account may not clock in at this kind of place.
+  placeNotAllowed,
   appUpdateRequired,
 
   /// 0119: the server refused a Time Out's work photos or note. The app checks
@@ -53,6 +59,8 @@ enum AttendanceFailure {
     'PERMISSION_DENIED': locationPermissionDenied,
     'LOCATION_DISABLED': locationDisabled,
     'PROJECT_GEOFENCE_UNAVAILABLE': projectGeofenceUnavailable,
+    'OFFICE_LOCATION_UNSURE': officeLocationUnsure,
+    'PLACE_NOT_ALLOWED': placeNotAllowed,
     'APP_UPDATE_REQUIRED': appUpdateRequired,
     'WORK_PHOTOS_REQUIRED': workProofRefused,
     'WORK_PHOTOS_TOO_MANY': workProofRefused,

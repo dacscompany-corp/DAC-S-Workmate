@@ -33,6 +33,7 @@ class HomeScreen extends StatefulWidget {
     this.inbox,
     this.headerTrailing,
     this.onRefresh,
+    this.showReward = true,
   });
 
   final WorkerProfile worker;
@@ -54,6 +55,9 @@ class HomeScreen extends StatefulWidget {
 
   /// Pull-to-refresh; null re-reads today's attendance only.
   final Future<void> Function()? onRefresh;
+
+  /// 0129: false for an OJT intern: no reward strip.
+  final bool showReward;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -124,8 +128,10 @@ class _HomeScreenState extends State<HomeScreen> {
               if (widget.inbox case final i?) KeyedSubtree(key: const ValueKey('home-inbox'), child: i),
               const SizedBox(height: 20),
               _WeekStrip(cells: c.week, onSeeAll: widget.onSeeHistory),
-              const SizedBox(height: 20),
-              _RewardStrip(controller: c),
+              if (widget.showReward) ...[
+                const SizedBox(height: 20),
+                _RewardStrip(controller: c),
+              ],
             ]),
           );
         },

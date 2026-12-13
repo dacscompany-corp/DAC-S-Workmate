@@ -74,6 +74,8 @@ class HomeShell extends StatefulWidget {
     this.scopesMemory,
     this.requestsFailedToStart = false,
     this.workPlanFailedToStart = false,
+    this.showReward = true,
+    this.onFlowChanged,
   });
 
   final WorkerProfile worker;
@@ -114,6 +116,13 @@ class HomeShell extends StatefulWidget {
   /// The same for My Work's storage.
   final bool workPlanFailedToStart;
 
+  /// 0129: false for an OJT intern: no weekly reward strip, and none asked for.
+  final bool showReward;
+
+  /// Told when a Time In / Time Out opens or ends, so the app never rebuilds
+  /// Home (and abandons the flow) in between.
+  final ValueChanged<bool>? onFlowChanged;
+
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -146,7 +155,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     final s = widget.services;
-    _home = HomeController(attendance: s.attendance, scheduler: s.scheduler, rewards: s.rewards);
+    _home = HomeController(attendance: s.attendance, scheduler: s.scheduler, rewards: widget.showReward ? s.rewards : null);
     _history = HistoryController(attendance: s.attendance);
     final r = widget.requests;
     if (r != null) _requests = RequestsController(api: r.api)..refresh();
@@ -330,6 +339,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _flow = TimeFlowController(direction: direction, attendance: s.attendance, device: s.device, trustedNow: s.trustedNow)
         ..loadProjects();
     });
+    widget.onFlowChanged?.call(true);
   }
 
   void _endFlow({Bilingual? notice}) {
@@ -338,6 +348,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _flow = null;
       _exitNotice = notice;
     });
+    widget.onFlowChanged?.call(false);
     // After this frame: the flow screen listens to it until it is gone.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ended?.dispose();
@@ -531,6 +542,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           inbox: _inbox(),
           headerTrailing: _syncBadge(),
           onRefresh: _refreshAll,
+          showReward: widget.showReward,
         ),
       _Tab.work => MyWorkScreen(
           controller: work!,

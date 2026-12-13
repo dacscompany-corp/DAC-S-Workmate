@@ -159,7 +159,10 @@ class AttendanceRepository implements AttendanceApi {
   Future<List<AttendanceProject>> activeProjects() async {
     final workerId = currentWorkerId();
     try {
-      final projects = await remote.activeProjects();
+      final fetched = await remote.activeProjects();
+      // 0129: a fence fetch that failed comes back with no fences. Never let that wipe a
+      // cached Office fence (crew places are cached exactly as before).
+      final projects = await _keepOfficeFences(workerId, fetched);
       if (projects.isNotEmpty) await db.replaceProjects(workerId, projects);
       return projects;
     } catch (_) {
@@ -167,6 +170,17 @@ class AttendanceRepository implements AttendanceApi {
       if (cached.isNotEmpty) return cached;
       rethrow;
     }
+  }
+
+  Future<List<AttendanceProject>> _keepOfficeFences(String workerId, List<AttendanceProject> fetched) async {
+    if (!fetched.any((p) => p.system == ProjectSystem.office && p.geofence == null)) return fetched;
+    final cached = {for (final p in await db.projects(workerId)) p.key: p};
+    return [
+      for (final p in fetched)
+        p.system == ProjectSystem.office && p.geofence == null && cached[p.key]?.geofence != null
+            ? p.withGeofence(cached[p.key]!.geofence)
+            : p,
+    ];
   }
 
   @override

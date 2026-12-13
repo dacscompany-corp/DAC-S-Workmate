@@ -8,10 +8,10 @@ import 'package:workmate/attendance/domain/attendance_record.dart';
 import 'package:workmate/attendance/domain/location_verification.dart';
 import 'package:workmate/attendance/domain/work_date.dart';
 
-SubmissionRequest request({String eventId = 'e1', TimeDirection d = TimeDirection.timeIn, String captured = '2026-08-18T23:45:00Z'}) =>
+SubmissionRequest request({String eventId = 'e1', TimeDirection d = TimeDirection.timeIn, String captured = '2026-08-18T23:45:00Z', ProjectSystem system = ProjectSystem.pc}) =>
     SubmissionRequest(
       direction: d,
-      projectSystem: ProjectSystem.pc,
+      projectSystem: system,
       projectId: 'p1',
       capturedAt: DateTime.parse(captured),
       trustedAt: DateTime.parse('2026-08-18T23:45:03Z'),
@@ -32,6 +32,13 @@ void main() {
   setUpAll(sqfliteFfiInit);
   setUp(() async => db = await AttendanceDb.open(databaseFactoryFfi, inMemoryDatabasePath, singleInstance: false));
   tearDown(() => db.close());
+
+  test('an office place round-trips through the offline queue', () async {
+    await db.insertPending(PendingSubmission.fromRequest(request(system: ProjectSystem.office), workerId: 'w1', projectName: 'Office', createdAt: DateTime.parse('2026-08-18T23:46:00Z')));
+    final back = (await db.sendable('w1')).single.toRequest()!;
+    expect(back.projectSystem, ProjectSystem.office);
+    expect(back.projectId, 'p1');
+  });
 
   test('a queued submission round-trips every field the upload needs', () async {
     await db.insertPending(PendingSubmission.fromRequest(request(), workerId: 'w1', projectName: 'ABC', createdAt: DateTime.parse('2026-08-18T23:46:00Z')));

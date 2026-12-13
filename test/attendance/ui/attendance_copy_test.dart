@@ -66,4 +66,13 @@ void main() {
     expect(flowCancelledByCamera(TimeDirection.timeOut).tagalog,
         'Hindi naitala ang Time Out. Naka-off ang camera permission, at ang litrato ang patunay ng pasok.');
   });
-}
+
+  test('the two Office refusals carry the approved words', () {
+    expect(failureCopy(AttendanceFailure.officeLocationUnsure).english,
+        "Your phone can't confirm you're at the office. Go near a window or outside the door and try again.");
+    expect(failureCopy(AttendanceFailure.officeLocationUnsure).tagalog,
+        'Hindi makumpirma ng phone mo na nasa opisina ka. Lumapit sa bintana o lumabas sa pinto at subukan ulit.');
+    expect(failureCopy(AttendanceFailure.placeNotAllowed).english, "You can't clock in here. Choose your assigned place.");
+    expect(failureCopy(AttendanceFailure.placeNotAllowed).tagalog,
+        'Hindi ka puwedeng mag-time in dito. Piliin ang lugar na naka-assign sa iyo.');
+  });}

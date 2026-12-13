@@ -104,10 +104,19 @@ LocationCheck checkLocation(DeviceFix fix, Geofence? fence, {required double min
   return LocationCheck(status: status, distanceMetres: distance, geofence: fence);
 }
 
-/// Whether the app refuses to record this at all — the STRICT rule, with no
-/// offline softening (the server softens outside_radius only for rows the
-/// device already accepted). The device always passes requireGeofence: false.
-bool locationRefuses(LocationStatus status, {required bool requireGeofence}) => switch (status) {
+/// Whether the app refuses to record this at all, with no offline softening
+/// (the server softens outside_radius only for rows the device already
+/// accepted). The device always passes requireGeofence: false.
+///
+/// [strict] (0129, an Office): everything short of `verified` refuses, EXCEPT
+/// a missing or disabled fence. The phone may simply not hold the fence (a
+/// failed fetch); the server holds the truth and judges it, online at once,
+/// offline when the queued record arrives. Crew places never pass [strict].
+bool locationRefuses(LocationStatus status, {required bool requireGeofence, bool strict = false}) => strict
+    ? status != LocationStatus.verified && status != LocationStatus.projectGeofenceUnavailable
+    : _crewRefuses(status, requireGeofence: requireGeofence);
+
+bool _crewRefuses(LocationStatus status, {required bool requireGeofence}) => switch (status) {
       LocationStatus.mockLocation ||
       LocationStatus.permissionDenied ||
       LocationStatus.locationDisabled ||
@@ -119,7 +128,8 @@ bool locationRefuses(LocationStatus status, {required bool requireGeofence}) => 
 
 /// The device's refusal as something the screen can render; null for statuses
 /// that are recorded rather than refused.
-AttendanceFailure? failureForRefusal(LocationStatus status) => switch (status) {
+AttendanceFailure? failureForRefusal(LocationStatus status, {bool strict = false}) => switch (status) {
+      LocationStatus.lowAccuracy || LocationStatus.locationUnavailable when strict => AttendanceFailure.officeLocationUnsure,
       LocationStatus.mockLocation => AttendanceFailure.mockLocation,
       LocationStatus.permissionDenied => AttendanceFailure.locationPermissionDenied,
       LocationStatus.locationDisabled => AttendanceFailure.locationDisabled,

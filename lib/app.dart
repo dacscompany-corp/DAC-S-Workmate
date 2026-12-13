@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -16,6 +18,7 @@ import 'ui/gate_unavailable_screen.dart';
 import 'ui/home_shell.dart';
 import 'ui/loading_screen.dart';
 import 'ui/login_screen.dart';
+import 'ui/ready_home.dart';
 import 'ui/terms_screen.dart';
 import 'ui/theme.dart';
 import 'ui/update_overlay.dart';
@@ -118,6 +121,7 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       widget.controller.checkForUpdate();
       widget.onResumed?.call();
+      unawaited(widget.controller.refreshOjt());
       _takeLaunch();
     }
   }
@@ -152,23 +156,40 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
               SignedOut(:final notice) => LoginScreen(key: ValueKey(notice), initialNotice: notice, onSignIn: c.signIn),
               NeedsTerms() => TermsScreen(onAccept: c.acceptTerms),
               TermsUnavailable() => GateUnavailableScreen(onRetry: c.retryStartup, onSignOut: c.signOut),
-              Ready(:final worker) => HomeShell(
-                  key: ValueKey(worker.id),
+              // A changed OJT answer rebuilds Home (its reward is chosen at
+              // start), but never under an open Time In / Time Out.
+              Ready(:final worker, :final ojt) => ReadyHome(
+                workerId: worker.id,
+                ojt: ojt,
+                modules: HomeModules(
+                  requests: widget.requests,
+                  workPlan: widget.workPlan,
+                  tools: widget.tools,
+                  agreements: widget.agreements,
+                  scopes: widget.scopes,
+                  requestsFailedToStart: widget.requestsFailedToStart,
+                  workPlanFailedToStart: widget.workPlanFailedToStart,
+                ),
+                builder: (key, m, onFlowChanged) => HomeShell(
+                  key: key,
                   worker: worker,
                   versionName: widget.versionName,
                   onSignOut: c.signOut,
                   services: widget.attendance,
                   account: widget.account,
                   startRequests: _inbox,
-                  requests: widget.requests,
-                  workPlan: widget.workPlan,
-                  tools: widget.tools,
-                  agreements: widget.agreements,
-                  scopes: widget.scopes,
+                  requests: m.requests,
+                  workPlan: m.workPlan,
+                  tools: m.tools,
+                  agreements: m.agreements,
+                  scopes: m.scopes,
                   scopesMemory: widget.scopesMemory,
-                  requestsFailedToStart: widget.requestsFailedToStart,
-                  workPlanFailedToStart: widget.workPlanFailedToStart,
+                  requestsFailedToStart: m.requestsFailedToStart,
+                  workPlanFailedToStart: m.workPlanFailedToStart,
+                  showReward: m.showReward,
+                  onFlowChanged: onFlowChanged,
                 ),
+              ),
               BuyerReady(:final worker) => BuyerShell(
                   buyer: worker,
                   versionName: widget.versionName,

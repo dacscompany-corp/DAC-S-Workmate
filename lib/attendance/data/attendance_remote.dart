@@ -46,11 +46,13 @@ AttendanceProject? projectFromRow(Map<String, dynamic> row) {
 
 /// The newest fence per "system:id" from the append-only fence table.
 Map<String, Geofence> newestFences(List<Map<String, dynamic>> rows) {
-  final keyed = rows.where((r) => (r['folder_id'] ?? r['pm_project_id']) != null).toList()
+  // 0129: an Office fence carries office_id, with folder_id and pm_project_id null.
+  String? placeId(Map<String, dynamic> r) => (r['folder_id'] ?? r['pm_project_id'] ?? r['office_id'])?.toString();
+  final keyed = rows.where((r) => placeId(r) != null).toList()
     ..sort((a, b) => ((a['effective_from'] as String?) ?? '').compareTo((b['effective_from'] as String?) ?? ''));
   return {
     for (final r in keyed)
-      '${r['project_system']}:${r['folder_id'] ?? r['pm_project_id']}': Geofence(
+      '${r['project_system']}:${placeId(r)}': Geofence(
         latitude: (r['latitude'] as num).toDouble(),
         longitude: (r['longitude'] as num).toDouble(),
         radiusMetres: (r['radius_m'] as num).toDouble(),
@@ -148,7 +150,7 @@ class SupabaseAttendanceRemote implements AttendanceRemote {
     try {
       final rows = await _client
           .from('attendance_project_geofence')
-          .select('project_system,folder_id,pm_project_id,effective_from,latitude,longitude,radius_m,enabled')
+          .select('project_system,folder_id,pm_project_id,office_id,effective_from,latitude,longitude,radius_m,enabled')
           .timeout(_readTimeout);
       final fences = newestFences(rows);
       return [for (final p in projects) fences.containsKey(p.key) ? p.withGeofence(fences[p.key]) : p];
