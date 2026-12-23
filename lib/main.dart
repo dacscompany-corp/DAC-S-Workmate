@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -11,6 +12,9 @@ import 'package:workmanager/workmanager.dart';
 
 import 'agreements/agreements_services.dart';
 import 'agreements/data/agreements_remote.dart';
+import 'alerts/alerts_controller.dart';
+import 'alerts/alerts_native.dart';
+import 'alerts/alerts_remote.dart';
 import 'app.dart';
 import 'app_controller.dart';
 import 'attendance/attendance_services.dart';
@@ -47,6 +51,9 @@ import 'purchasing/data/purchasing_db.dart';
 import 'purchasing/data/purchasing_remote.dart';
 import 'purchasing/data/purchasing_repository.dart';
 import 'purchasing/purchasing_services.dart';
+import 'requests/easy_requests_access.dart';
+import 'requests/data/item_photos.dart';
+import 'requests/data/item_photos_wipe.dart';
 import 'requests/data/request_remote.dart';
 import 'requests/data/request_repository.dart';
 import 'requests/data/requests_db.dart';
@@ -161,9 +168,18 @@ Future<void> main() async {
   // 2A-3b: office accounts that may buy (the server's pur_buyer() rule).
   final buyers = BuyerAccess(backend: SupabaseBuyerAccessBackend(client), prefs: prefs);
   controller = AppController(auth: auth, terms: terms, updates: updates, nudges: nudges.events,
-      buyers: buyers, ojt: OjtAccess(backend: SupabaseOjtAccessBackend(client), prefs: prefs));
+      buyers: buyers,
+      ojt: OjtAccess(backend: SupabaseOjtAccessBackend(client), prefs: prefs),
+      easy: EasyRequestsAccess(backend: SupabaseEasyRequestsBackend(client), prefs: prefs));
   // The home-screen widget follows every change to today, and every sign-in / sign-out.
-  Future<void> publishWidget() => widgets.publish(attendance.db, attendance.currentWorkerId());
+  // A reminder it answers leaves the screen after it, never waited for: alerts
+  // must not hold up a Time In.
+  const alertsNative = ChannelAlertsNative();
+  Future<void> publishWidget() async {
+    await widgets.publish(attendance.db, attendance.currentWorkerId());
+    unawaited(alertsNative.todayChanged().catchError((Object e) => debugPrint('Reminder not updated: $e')));
+  }
+
   final widgetSync = WidgetAppSync(publishWidget);
   controller.addListener(() => widgetSync.onAppState(controller.state));
   final account = AccountServices(
@@ -224,6 +240,15 @@ Future<void> main() async {
   var requestsFailedToStart = false;
   RequestsServices? requests;
   try {
+    // The office's item photos, kept for the signed-in worker only.
+    final itemPhotos = SavedItemPhotos(
+      download: (path) => client.storage.from(galleryBucket).download(path).timeout(const Duration(seconds: 30)),
+      dir: () async => Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}item-photos'),
+      currentWorkerId: attendance.currentWorkerId,
+    );
+    final photosWipe = ItemPhotosWipe(itemPhotos.keepOnly);
+    controller.addListener(() => photosWipe.onAppState(controller.state));
+    photosWipe.onAppState(controller.state);
     requests = RequestsServices(
       api: RequestRepository(
         db: await openDeviceRequestsDb(),
@@ -237,9 +262,11 @@ Future<void> main() async {
         sendNow: () async {
           await syncHost.drainNow();
         },
+        onItemPhotos: itemPhotos.keepPaths,
       ),
       changed: queueSettled,
       history: history,
+      itemPhotos: itemPhotos,
     );
   } catch (e) {
     debugPrint('Requests unavailable: $e');
@@ -318,6 +345,25 @@ Future<void> main() async {
   // about money is saved on the phone (Q2).
   final agreements = AgreementsServices(remote: SupabaseAgreementsRemote(client));
 
+  // Phone alerts (0147): optional. The app starts, and attendance works,
+  // without them.
+  AlertsController? alerts;
+  try {
+    final a = AlertsController(
+      remote: SupabaseAlertsRemote(client),
+      native: alertsNative,
+      permission: PhoneNotificationPermission(sdkInt: android.version.sdkInt),
+      prefs: prefs,
+      versionCode: versionCode,
+    );
+    controller.addListener(() => a.onAppState(controller.state));
+    a.onAppState(controller.state);
+    controller.onSigningOut = a.signingOut;
+    alerts = a;
+  } catch (e) {
+    debugPrint('Phone alerts unavailable: $e');
+  }
+
   runApp(WorkMateApp(
     controller: controller,
     updates: updates,
@@ -325,7 +371,10 @@ Future<void> main() async {
     versionName: info.version,
     attendance: services,
     account: account,
-    onResumed: syncHost.register,
+    onResumed: () {
+      syncHost.register();
+      unawaited(alerts?.refresh());
+    },
     launches: const ChannelLaunchRequests(),
     requests: requests,
     workPlan: workPlan,
@@ -334,6 +383,7 @@ Future<void> main() async {
     agreements: agreements,
     scopes: SupabaseScopesRemote(client),
     scopesMemory: PrefsTeamScopesMemory(prefs),
+    alerts: alerts,
     requestsFailedToStart: requestsFailedToStart,
     workPlanFailedToStart: workPlanFailedToStart,
   ));

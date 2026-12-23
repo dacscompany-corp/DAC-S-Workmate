@@ -8,6 +8,7 @@ import 'package:workmate/requests/data/requests_api.dart';
 import 'package:workmate/requests/data/requests_db.dart';
 import 'package:workmate/requests/domain/remote_request.dart';
 import 'package:workmate/requests/domain/request_draft.dart';
+import 'package:workmate/requests/domain/request_models.dart';
 import 'package:workmate/requests/domain/request_op.dart';
 import 'package:workmate/requests/domain/request_status.dart';
 import 'package:workmate/requests/sync/request_sync.dart';
@@ -70,6 +71,40 @@ void main() {
     await expectLater(repo.references(), throwsA(isA<SocketException>()), reason: 'never another worker\'s cache');
   });
 
+  test('the item photos the list names are kept with it, and the photo store is told only after a fresh read', () async {
+    final told = <Set<String>>[];
+    final withPhotos = RequestRepository(
+      db: db,
+      remote: remote,
+      device: FakeDevice(),
+      scheduler: FakeScheduler(),
+      currentWorkerId: () => worker,
+      photoDir: () async => dir,
+      onItemPhotos: (paths) async => told.add(paths),
+    );
+    remote.items = [pipe, const CatalogItem(id: 'c4', kind: ItemKind.material, name: 'PVC tee', spec: '', unit: 'pc', category: 'plumbing', coverPath: 'o/c4/p.jpg')];
+    await withPhotos.references();
+    expect(told, [{'o/c4/p.jpg'}]);
+    remote.readError = const SocketException('down');
+    final cached = await withPhotos.references();
+    expect(cached.fromCache, isTrue);
+    expect(cached.catalog.map((c) => c.coverPath), [null, 'o/c4/p.jpg']);
+    expect(told, hasLength(1), reason: 'an old list must not delete photos');
+  });
+
+  test('a photo store that fails never fails the list', () async {
+    final withPhotos = RequestRepository(
+      db: db,
+      remote: remote,
+      device: FakeDevice(),
+      scheduler: FakeScheduler(),
+      currentWorkerId: () => worker,
+      photoDir: () async => dir,
+      onItemPhotos: (_) async => throw const FileSystemException('full'),
+    );
+    expect((await withPhotos.references()).fromCache, isFalse);
+  });
+
   test('a draft is saved, listed, and discarded with its photos', () async {
     final raw = File('${dir.path}/raw.jpg')..writeAsBytesSync([1]);
     final kept = await repo.keepPhoto('d-x', raw.path);
@@ -128,6 +163,18 @@ void main() {
     expect(await repo.returnToDrafts(view.entries.single.draft!.id), isTrue);
     expect((await repo.drafts()).single.lines.single.quantity, '10');
     expect((await repo.myRequests()).entries, isEmpty);
+  });
+
+  test('returnToDrafts makes the draft the last changed', () async {
+    final a = ready();
+    final b = RequestDraft(id: 'newer', createdAt: a.createdAt.add(const Duration(hours: 1)));
+    await repo.send(a);
+    await db.saveDraft('u1', b, DateTime.utc(2026, 10, 5, 1, 30));
+    expect(await repo.lastChangedDraft(), 'newer');
+    remote.writeError = Exception('DESTINATION_CLOSED');
+    await RequestSync(db: db, remote: remote).drain('u1');
+    expect(await repo.returnToDrafts(a.id), isTrue);
+    expect(await repo.lastChangedDraft(), a.id);
   });
 
   test('edits chain their base versions and show as pending on the request', () async {

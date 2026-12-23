@@ -62,4 +62,24 @@ void main() {
     expect(r(AttendanceStatus.complete).nextAction, isNull);
     expect(r(AttendanceStatus.abandoned).nextAction, isNull);
   });
+
+  test('fromRow: a pc time-in gives its folder id; pm and office give null', () {
+    AttendanceRecord row(String? system) => AttendanceRecord.fromRow({
+          'id': 'r',
+          'work_date': '2026-08-19',
+          'status': 'working',
+          'timein_project_system': system,
+          'timein_folder_id': 'f1',
+        });
+    expect(row('pc').timeInFolderId, 'f1');
+    expect(row('pm').timeInFolderId, isNull);
+    expect(row('office').timeInFolderId, isNull);
+    expect(row(null).timeInFolderId, isNull);
+    expect(row('pc').copyWith(pending: true).timeInFolderId, 'f1');
+  });
+
+  test('columns ask for timein_project_system and timein_folder_id', () {
+    expect(AttendanceRecord.columns, contains('timein_project_system'));
+    expect(AttendanceRecord.columns, contains('timein_folder_id'));
+  });
 }

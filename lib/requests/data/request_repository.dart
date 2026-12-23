@@ -32,6 +32,7 @@ class RequestRepository implements RequestsApi {
     required this.photoDir,
     this.sendNow,
     this.scopes,
+    this.onItemPhotos,
     DateTime Function()? now,
     String Function()? newId,
   })  : _now = now ?? DateTime.now,
@@ -55,6 +56,10 @@ class RequestRepository implements RequestsApi {
 
   /// Work Readiness reads (null in the background task and old tests).
   final ScopesRemote? scopes;
+
+  /// Told which item photos the office's list names now, after every fresh read
+  /// (SavedItemPhotos.keepPaths; null in the background task and tests).
+  final Future<void> Function(Set<String> paths)? onItemPhotos;
   final DateTime Function() _now;
   final String Function() _newId;
 
@@ -88,6 +93,10 @@ class RequestRepository implements RequestsApi {
       await db.putCache(w, 'destinations', [for (final d in destinations) d.toRow()], at);
       await db.putCache(w, 'teams', [for (final t in teams) t.toRow()], at);
       await db.putCache(w, 'catalog', [for (final c in catalog) c.toRow()], at);
+      final tell = onItemPhotos;
+      if (tell != null) {
+        unawaited(Future.sync(() => tell({for (final c in catalog) ?c.coverPath})).catchError((Object e) => debugPrint('Item photos not tidied: $e')));
+      }
       return RequestReferences(destinations: destinations, teams: teams, catalog: catalog);
     } catch (_) {
       final d = await db.cache(w, 'destinations');
@@ -122,6 +131,9 @@ class RequestRepository implements RequestsApi {
 
   @override
   Future<List<RequestDraft>> drafts() async => db.drafts(_worker(), queued: false);
+
+  @override
+  Future<String?> lastChangedDraft() => db.lastChangedDraftId(_worker());
 
   @override
   RequestDraft newDraft() => RequestDraft(id: _newId(), createdAt: _now());
@@ -383,7 +395,7 @@ class RequestRepository implements RequestsApi {
   // ── refused operations ─────────────────────────────────────────────────
 
   @override
-  Future<bool> returnToDrafts(String draftId) => db.unqueueDraft(_worker(), draftId);
+  Future<bool> returnToDrafts(String draftId) => db.unqueueDraft(_worker(), draftId, now: _now());
 
   @override
   Future<void> dismissFailed(RequestOp op) async {

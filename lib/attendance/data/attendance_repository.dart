@@ -119,6 +119,24 @@ class AttendanceRepository implements AttendanceApi {
     }
   }
 
+  @override
+  Future<String?> timeInFolderToday() async {
+    try {
+      final workDate = WorkDate.of(_now()).iso;
+      final unsent = (await db.sendable(currentWorkerId()))
+          .where((p) =>
+              p.direction == TimeDirection.timeIn.wire &&
+              p.projectSystem == ProjectSystem.pc.wire &&
+              WorkDate.of(p.capturedAt).iso == workDate)
+          .toList()
+        ..sort((a, b) => a.capturedAtMs.compareTo(b.capturedAtMs));
+      if (unsent.isNotEmpty) return unsent.last.projectId;
+      return (await today())?.timeInFolderId;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// History, mirrored as it is fetched; served from the mirror offline. An
   /// empty mirror and an unreachable server are different answers.
   @override

@@ -58,7 +58,7 @@ sealed interface WidgetState {
         }
 }
 
-private const val MANILA_OFFSET_MS = 8L * 60 * 60 * 1000
+const val MANILA_OFFSET_MS = 8L * 60 * 60 * 1000
 
 /** "2026-09-11": the Manila calendar date of an instant (UTC+8 all year, no DST since 1978). */
 fun manilaIsoDate(epochMillis: Long): String =

@@ -8,6 +8,15 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- In-app updates: the office publishes APKs from Dacs Web (0079/0082). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Phone alerts (0147): asked for once, on Home, never at launch. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Reminders on time, and again after a restart. Google Play restricts
+         USE_EXACT_ALARM; WorkMate is not on Google Play. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="${appLabel}"
         android:name="${applicationName}"
@@ -50,6 +59,32 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/time_widget_info" />
         </receiver>
+        <!-- Time In / Time Out reminders: their alarm, and the events that lose it. -->
+        <receiver
+            android:name=".alerts.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- News from the office through Firebase. No contact with Google until the
+             office turns alerts on for the worker and the phone allows them. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="firebase_messaging_installation_id_enabled"
+            android:value="true" />
+        <service
+            android:name=".alerts.NewsService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -4,8 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/history_models.dart';
 
-/// The private bucket of reviewed product photos (0090). Workers may read
-/// only APPROVED photos of items with history they may see.
+/// The private bucket of reviewed product photos (0090). Workers may read only
+/// APPROVED photos: of items with history they may see, and the cover of every
+/// item on the office's list (0140).
 const galleryBucket = 'item-gallery';
 
 const _readTimeout = Duration(seconds: 15);

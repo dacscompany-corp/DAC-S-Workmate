@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workmate/requests/data/item_photos.dart';
 import 'package:workmate/requests/data/request_remote.dart';
 import 'package:workmate/requests/data/requests_api.dart';
 import 'package:workmate/requests/domain/quantity.dart';
@@ -139,6 +142,7 @@ class FakeRequestsApi implements RequestsApi {
   Completer<void>? viewGate;
   int viewReads = 0;
   final savedDrafts = <String, RequestDraft>{};
+  String? _lastChanged;
   final sent = <RequestDraft>[];
   Object? sendError;
   final calls = <String>[];
@@ -156,6 +160,9 @@ class FakeRequestsApi implements RequestsApi {
   Future<List<RequestDraft>> drafts() async => savedDrafts.values.toList();
 
   @override
+  Future<String?> lastChangedDraft() async => savedDrafts.containsKey(_lastChanged) ? _lastChanged : null;
+
+  @override
   RequestDraft newDraft() => RequestDraft(id: 'd${++_ids}', createdAt: DateTime.utc(2026, 10, 5, 1));
 
   /// Thrown by every [saveDraft] while set.
@@ -165,6 +172,7 @@ class FakeRequestsApi implements RequestsApi {
   Future<void> saveDraft(RequestDraft draft) async {
     if (saveError != null) throw saveError!;
     savedDrafts[draft.id] = draft;
+    _lastChanged = draft.id;
   }
 
   @override
@@ -228,6 +236,7 @@ class FakeRequestsApi implements RequestsApi {
     final draft = view.entries.where((e) => e.draft?.id == draftId).firstOrNull?.draft;
     if (draft != null) {
       savedDrafts[draftId] = draft;
+      _lastChanged = draftId;
       view = RequestsView(entries: view.entries.where((e) => e.draft?.id != draftId).toList());
     }
     return true;
@@ -238,6 +247,34 @@ class FakeRequestsApi implements RequestsApi {
 
   @override
   Future<String?> photoUrl(String path) async => null;
+}
+
+/// The item photos a test says the phone can show: path -> file.
+class FakeItemPhotos implements ItemPhotos {
+  final files = <String, File>{};
+  final asked = <String>[];
+
+  /// Held open while set, as a slow download.
+  Completer<void>? gate;
+
+  @override
+  File? ready(String path) => null;
+
+  @override
+  Future<File?> photo(String path, {bool Function()? wanted}) async {
+    asked.add(path);
+    await gate?.future;
+    return files[path];
+  }
+}
+
+/// Lets the photos on screen be read and drawn: that is real work, which a
+/// widget test's own clock never waits for.
+Future<void> drawPhotos(WidgetTester tester) async {
+  for (var i = 0; i < 25; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump();
+  }
 }
 
 /// The scope reads for the request screens: answers set by the test.

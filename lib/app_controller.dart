@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'auth/auth_repository.dart';
 import 'auth/login_failure.dart';
 import 'auth/ojt_access.dart';
+import 'requests/easy_requests_access.dart';
 import 'auth/worker_profile.dart';
 import 'auth/workmate_access.dart';
 import 'purchasing/buyer_access.dart';
@@ -33,11 +34,15 @@ class TermsUnavailable extends AppState {
 }
 
 class Ready extends AppState {
-  Ready(this.worker, {this.ojt = false});
+  Ready(this.worker, {this.ojt = false, this.easyRequests = false});
   final WorkerProfile worker;
 
   /// 0129: an OJT intern's phone is attendance only (Home, History, Profile).
   final bool ojt;
+
+  /// 0137: the worker's Requests tab is the Easy Requests look. Read at
+  /// launch, sign-in and Terms only; a resume keeps the answer it has.
+  final bool easyRequests;
 }
 
 /// 2A-3b: an office account that may buy. Shopping list · My purchases ·
@@ -71,6 +76,7 @@ class AppController extends ChangeNotifier {
     required Stream<void> nudges,
     this.buyers,
     this.ojt,
+    this.easy,
   }) {
     _nudgeSub = nudges.listen((_) => checkForUpdate());
   }
@@ -84,6 +90,13 @@ class AppController extends ChangeNotifier {
 
   /// 0129. Null: nobody is an OJT account (tests that do not need it).
   final OjtAccess? ojt;
+
+  /// 0137. Null: nobody has Easy Requests (tests that do not need it).
+  final EasyRequestsAccess? easy;
+
+  /// 0147: takes this phone off the worker's alerts while the session still
+  /// works. Set once by main.dart; null = nothing to do.
+  Future<void> Function()? onSigningOut;
   late final StreamSubscription<void> _nudgeSub;
 
   AppState _state = Starting();
@@ -128,15 +141,17 @@ class AppController extends ChangeNotifier {
     if (eligibility != Eligibility.allowed) {
       await auth.signOut();
       await ojt?.forget(worker.id);
+      await easy?.forget(worker.id);
       return _set(SignedOut(
           notice: eligibility == Eligibility.accountInactive ? LoginFailure.accountInactive : LoginFailure.notAWorker));
     }
     // Asked at the same time as the Terms check, never after it: the worst
     // wait on a hanging connection stays what it was. decide never throws.
     final ojtAnswer = _decideOjt(worker.id);
+    final easyAnswer = _decideEasy(worker.id);
     switch (await terms.startupDecision(worker)) {
       case StartupDecision.ready:
-        _set(Ready(worker, ojt: await ojtAnswer));
+        _set(Ready(worker, ojt: await ojtAnswer, easyRequests: await easyAnswer));
       case StartupDecision.mustAccept:
         _set(NeedsTerms(worker));
       case StartupDecision.unavailable:
@@ -146,6 +161,8 @@ class AppController extends ChangeNotifier {
 
   Future<bool> _decideOjt(String workerId) async => await ojt?.decide(workerId) ?? false;
 
+  Future<bool> _decideEasy(String workerId) async => await easy?.decide(workerId) ?? false;
+
   /// On resume: a changed OJT answer re-emits Ready. Never throws; an
   /// unreachable server keeps what the phone has (decide falls back to it).
   Future<void> refreshOjt() async {
@@ -154,11 +171,12 @@ class AppController extends ChangeNotifier {
     final now = await _decideOjt(s.worker.id);
     final after = _state;
     if (after is Ready && after.worker.id == s.worker.id) {
-      if (after.ojt != now) _set(Ready(after.worker, ojt: now));
+      if (after.ojt != now) _set(Ready(after.worker, ojt: now, easyRequests: after.easyRequests));
     } else {
       // Signed out (or another account) while the answer travelled: decide
       // saved it after sign-out's forget, so take it back.
       await ojt?.forget(s.worker.id);
+      await easy?.forget(s.worker.id);
     }
   }
 
@@ -218,8 +236,9 @@ class AppController extends ChangeNotifier {
     if (s is! NeedsTerms) return null;
     try {
       final ojtAnswer = _decideOjt(s.worker.id);
+      final easyAnswer = _decideEasy(s.worker.id);
       await terms.accept(s.worker);
-      _set(Ready(s.worker, ojt: await ojtAnswer));
+      _set(Ready(s.worker, ojt: await ojtAnswer, easyRequests: await easyAnswer));
       return null;
     } catch (e) {
       return LoginFailure.of(e);
@@ -239,12 +258,25 @@ class AppController extends ChangeNotifier {
     _set(Starting());
     try {
       if (buyer != null) await buyers?.forget(buyer);
-      if (ojtWorker != null) await ojt?.forget(ojtWorker);
+      if (ojtWorker != null) {
+        await ojt?.forget(ojtWorker);
+        await easy?.forget(ojtWorker);
+      }
+      await _leaveAlerts();
       await auth.signOut();
     } catch (_) {
       // The local session is cleared first; a failure must not strand the UI.
     } finally {
       _set(SignedOut());
+    }
+  }
+
+  /// No signal must not hold a sign-out: 4 seconds at most, any error ignored.
+  Future<void> _leaveAlerts() async {
+    try {
+      await onSigningOut?.call().timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // The phone itself never shows a signed-out worker's alerts.
     }
   }
 

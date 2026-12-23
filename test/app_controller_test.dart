@@ -10,6 +10,7 @@ import 'package:workmate/auth/auth_backend.dart';
 import 'package:workmate/auth/auth_repository.dart';
 import 'package:workmate/auth/login_failure.dart';
 import 'package:workmate/auth/ojt_access.dart';
+import 'package:workmate/requests/easy_requests_access.dart';
 import 'package:workmate/auth/session_gate.dart';
 import 'package:workmate/auth/sign_in_api.dart';
 import 'package:workmate/auth/worker_cache.dart';
@@ -18,6 +19,7 @@ import 'package:workmate/terms/terms_repository.dart';
 import 'package:workmate/update/app_update_repository.dart';
 
 import 'auth/ojt_access_test.dart' show FakeOjtBackend;
+import 'requests/easy_requests_access_test.dart' show FakeEasyBackend;
 import 'purchasing/buyer_access_test.dart' show FakeBuyerBackend;
 
 class ExplodingCache extends WorkerCache {
@@ -122,6 +124,44 @@ void main() {
     expect(c.state, isA<Starting>());
     gate.complete();
     await done;
+    expect(c.state, isA<SignedOut>());
+  });
+
+  // 0147: the phone leaves the alerts list while the session still works.
+  testWidgets('signOut waits for onSigningOut before the backend, and a hanging one delays it at most 4 seconds',
+      (tester) async {
+    authBackend
+      ..p = SessionPresence.confirmed
+      ..row = {'id': 'u1', 'role': 'worker', 'status': 'active'};
+    termsBackend.versions = {'2026-09-v3'};
+    final c = await build();
+    await c.start();
+    final leaving = Completer<void>();
+    c.onSigningOut = () => leaving.future;
+    var done = c.signOut();
+    await tester.pump(const Duration(seconds: 1));
+    expect(authBackend.signedOut, isFalse);
+    leaving.complete();
+    await tester.pump();
+    await done;
+    expect(authBackend.signedOut, isTrue);
+
+    authBackend.signedOut = false;
+    await c.start();
+    c.onSigningOut = () => Completer<void>().future;
+    done = c.signOut();
+    await tester.pump(const Duration(milliseconds: 3900));
+    expect(authBackend.signedOut, isFalse);
+    await tester.pump(const Duration(milliseconds: 200));
+    await done;
+    expect(authBackend.signedOut, isTrue);
+    expect(c.state, isA<SignedOut>());
+
+    authBackend.signedOut = false;
+    await c.start();
+    c.onSigningOut = () => throw StateError('boom');
+    await c.signOut();
+    expect(authBackend.signedOut, isTrue);
     expect(c.state, isA<SignedOut>());
   });
 
@@ -430,6 +470,112 @@ void main() {
       expect(prefs.containsKey('ojt.u1'), isTrue);
       await c.signOut();
       expect(prefs.containsKey('ojt.u1'), isFalse);
+    });
+  });
+
+  group('Easy Requests switch', () {
+    late FakeOjtBackend ojtBackend;
+    late FakeEasyBackend easyBackend;
+    late SharedPreferences prefs;
+
+    Future<AppController> buildEasy() async {
+      prefs = await SharedPreferences.getInstance();
+      final cache = WorkerCache(prefs);
+      return AppController(
+        auth: AuthRepository(
+            api: SignInApi(MockClient((_) async => http.Response('', 401))), backend: authBackend, cache: cache),
+        terms: TermsRepository(backend: termsBackend, cache: cache, userAgent: 'test'),
+        updates: AppUpdateRepository(
+            source: source, prefs: prefs, installedVersionCode: 1000,
+            download: MockClient((_) async => http.Response('', 404)), cacheDir: () async => Directory.systemTemp),
+        nudges: nudges.stream,
+        ojt: OjtAccess(backend: ojtBackend, prefs: prefs),
+        easy: EasyRequestsAccess(backend: easyBackend, prefs: prefs),
+      );
+    }
+
+    void signedInWorker() {
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 'u1', 'role': 'worker', 'status': 'active'};
+      termsBackend.versions = {'2026-09-v3'};
+    }
+
+    setUp(() {
+      ojtBackend = FakeOjtBackend()..answer = false;
+      easyBackend = FakeEasyBackend();
+    });
+
+    test('Easy worker: Ready.easyRequests is true and survives an offline restart', () async {
+      signedInWorker();
+      var c = await buildEasy();
+      await c.start();
+      expect((c.state as Ready).easyRequests, isTrue);
+      easyBackend.offline = true;
+      c = await buildEasy();
+      await c.start();
+      expect((c.state as Ready).easyRequests, isTrue);
+    });
+
+    test('req_easy_me unreachable with nothing saved → the old look', () async {
+      signedInWorker();
+      easyBackend.offline = true;
+      final c = await buildEasy();
+      await c.start();
+      expect((c.state as Ready).easyRequests, isFalse);
+    });
+
+    test('acceptTerms sets easyRequests', () async {
+      signedInWorker();
+      termsBackend.versions = {};
+      final c = await buildEasy();
+      await c.start();
+      expect(c.state, isA<NeedsTerms>());
+      expect(await c.acceptTerms(), isNull);
+      expect((c.state as Ready).easyRequests, isTrue);
+    });
+
+    test('refreshOjt keeps easyRequests', () async {
+      signedInWorker();
+      final c = await buildEasy();
+      await c.start();
+      expect((c.state as Ready).ojt, isFalse);
+      expect((c.state as Ready).easyRequests, isTrue);
+      ojtBackend.answer = true;
+      easyBackend.offline = true; // even if the switch could not be re-read, the look stays
+      await c.refreshOjt();
+      expect((c.state as Ready).ojt, isTrue);
+      expect((c.state as Ready).easyRequests, isTrue);
+    });
+
+    test('refreshOjt does not ask the Easy switch again (P4)', () async {
+      signedInWorker();
+      final c = await buildEasy();
+      await c.start();
+      final asked = easyBackend.asked;
+      await c.refreshOjt();
+      expect(easyBackend.asked, asked);
+    });
+
+    test('sign-out forgets req_easy.<id>', () async {
+      signedInWorker();
+      final c = await buildEasy();
+      await c.start();
+      expect(prefs.containsKey('req_easy.u1'), isTrue);
+      await c.signOut();
+      expect(prefs.containsKey('req_easy.u1'), isFalse);
+    });
+
+    test('an account turned off at the door forgets req_easy.<id>', () async {
+      authBackend
+        ..p = SessionPresence.confirmed
+        ..row = {'id': 'u1', 'role': 'worker', 'status': 'inactive'};
+      termsBackend.versions = {'2026-09-v3'};
+      SharedPreferences.setMockInitialValues({'req_easy.u1': true});
+      final c = await buildEasy();
+      await c.start();
+      expect(c.state, isA<SignedOut>());
+      expect(prefs.containsKey('req_easy.u1'), isFalse);
     });
   });
 

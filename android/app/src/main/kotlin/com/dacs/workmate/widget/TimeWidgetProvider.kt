@@ -66,7 +66,8 @@ class TimeWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun readSnapshot(context: Context): WidgetSnapshot? {
+        /** Also read by the reminders (alerts/ReminderReceiver). */
+        internal fun readSnapshot(context: Context): WidgetSnapshot? {
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             if (!p.getBoolean("present", false)) return null
             return WidgetSnapshot(

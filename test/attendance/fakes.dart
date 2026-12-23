@@ -44,6 +44,12 @@ class FakeAttendance implements AttendanceApi {
   int waiting = 0;
   Object? waitingError;
 
+  /// What [timeInFolderToday] answers.
+  String? timeInFolder;
+
+  @override
+  Future<String?> timeInFolderToday() async => timeInFolder;
+
   @override
   Future<int> waitingCount() async {
     if (waitingError != null) throw waitingError!;

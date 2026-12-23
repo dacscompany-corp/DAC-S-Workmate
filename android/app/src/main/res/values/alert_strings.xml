@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the phone itself says: the four reminders and the test alert. News
+     arrives already worded by the server (0147). -->
+<resources>
+    <string name="alert_channel_time">Time In and Time Out</string>
+    <string name="alert_channel_news">Tasks and requests</string>
+
+    <string name="alert_in1_title">Time In now</string>
+    <string name="alert_in1_text">Huwag kalimutang mag-Time In.</string>
+    <string name="alert_in2_title">You have not timed in</string>
+    <string name="alert_in2_text">Hindi papasok ngayon? Balewalain ito.</string>
+    <string name="alert_out1_title">Time Out before you go home</string>
+    <string name="alert_out1_text">Huwag kalimutang mag-Time Out.</string>
+    <string name="alert_out2_title">You have not timed out</string>
+    <string name="alert_out2_text">Mag-Time Out kung tapos ka na.</string>
+
+    <string name="alert_test_title">Test alert</string>
+    <string name="alert_test_text">Gumagana ang alerts sa phone na ito.</string>
+</resources>

@@ -14,6 +14,10 @@ abstract interface class AttendanceApi {
   /// Today's record, null when there is none; throws when it cannot be known.
   Future<AttendanceRecord?> today();
 
+  /// The PC folder the worker timed in at today (C23): this phone's own unsent
+  /// Time In first, else the server's row. Null when unknown; never throws.
+  Future<String?> timeInFolderToday();
+
   /// Records between two ISO dates, newest first.
   Future<List<AttendanceRecord>> history(String from, String to);
 

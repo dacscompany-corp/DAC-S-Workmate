@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../agreements/agreements_services.dart';
 import '../agreements/ui/agreements_controller.dart';
 import '../agreements/ui/agreements_screen.dart';
+import '../alerts/alert_target.dart';
+import '../alerts/alerts_controller.dart';
+import '../alerts/ui/alerts_ask_sheet.dart';
 import '../app_controller.dart';
 import '../attendance/attendance_services.dart';
 import '../attendance/domain/work_date.dart';
@@ -27,6 +30,9 @@ import '../profile/password_prompt.dart';
 import '../profile/profile_screen.dart';
 import '../profile/set_own_password_screen.dart';
 import '../requests/data/requests_api.dart';
+import '../requests/easy/easy_controller.dart';
+import '../requests/easy/easy_home_screen.dart';
+import '../requests/easy/easy_openers.dart';
 import '../requests/list/request_openers.dart';
 import '../requests/list/requests_controller.dart';
 import '../requests/list/requests_screen.dart';
@@ -66,15 +72,18 @@ class HomeShell extends StatefulWidget {
     required this.services,
     required this.account,
     this.startRequests,
+    this.openRequests,
     this.requests,
     this.workPlan,
     this.tools,
     this.agreements,
     this.scopes,
     this.scopesMemory,
+    this.alerts,
     this.requestsFailedToStart = false,
     this.workPlanFailedToStart = false,
     this.showReward = true,
+    this.easyRequests = false,
     this.onFlowChanged,
   });
 
@@ -86,6 +95,9 @@ class HomeShell extends StatefulWidget {
 
   /// Widget taps waiting for Home to decide them.
   final StartFlowInbox? startRequests;
+
+  /// A tapped news alert (0147) waiting to be opened.
+  final AlertInbox? openRequests;
 
   /// The Requests tab's services; null shows no Requests tab.
   final RequestsServices? requests;
@@ -106,6 +118,9 @@ class HomeShell extends StatefulWidget {
   /// an offline launch shows "Needs signal" only then. Null remembers nothing.
   final TeamScopesMemory? scopesMemory;
 
+  /// Phone alerts (0147); null shows neither the question nor the Profile row.
+  final AlertsController? alerts;
+
   /// The phone could not open Requests' storage when the app started
   /// (main.dart): there is no Requests tab, and what it holds cannot be
   /// counted — so Home's badge stays hidden and Home never says "all caught
@@ -118,6 +133,9 @@ class HomeShell extends StatefulWidget {
 
   /// 0129: false for an OJT intern: no weekly reward strip, and none asked for.
   final bool showReward;
+
+  /// 0137: the Requests tab is the Easy Requests look. Read once, in initState.
+  final bool easyRequests;
 
   /// Told when a Time In / Time Out opens or ends, so the app never rebuilds
   /// Home (and abandons the flow) in between.
@@ -134,6 +152,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final HomeController _home;
   late final HistoryController _history;
   RequestsController? _requests;
+  EasyRequestsController? _easyController;
+  bool _openingEasy = false;
+  bool _askedAlerts = false;
+
+  /// P4: the Requests tab's look, read once. A rebuilt shell keeps its first answer.
+  late final bool _easy = widget.easyRequests && widget.requests != null;
   MyWorkController? _work;
   ToolsController? _tools;
   TeamScopesController? _teamScopes;
@@ -159,6 +183,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _history = HistoryController(attendance: s.attendance);
     final r = widget.requests;
     if (r != null) _requests = RequestsController(api: r.api)..refresh();
+    if (_easy) {
+      _easyController = EasyRequestsController(
+        list: _requests!,
+        api: r!.api,
+        workerId: widget.worker.id,
+        timeInFolder: s.attendance.timeInFolderToday,
+        photos: r.itemPhotos,
+      )..start();
+    }
     final w = widget.workPlan;
     if (w != null) _work = MyWorkController(api: w.api)..refresh();
     final t = widget.tools;
@@ -188,7 +221,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     }
     widget.startRequests?.addListener(_consumeStart);
     _home.addListener(_consumeStart);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _consumeStart());
+    widget.alerts?.addListener(_maybeAskAlerts);
+    widget.openRequests?.addListener(_consumeOpen);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _consumeStart();
+      _consumeOpen();
+      _maybeAskAlerts();
+    });
   }
 
   void _consumeStart() {
@@ -213,6 +252,49 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         inbox.clear();
         _showHome();
         _startFlow(request);
+    }
+  }
+
+  bool get _nothingOnTop => ModalRoute.of(context)?.isCurrent ?? true;
+
+  bool get _alertBlocked =>
+      resolveAlert(Ready(widget.worker), flowOpen: _flow != null, promptOpen: _promptRoute != null || (_prompt?.wanted ?? false)) !=
+      StartFlowDecision.open;
+
+  /// A tapped news alert opens its task or request on top of what is open, and
+  /// closes nothing: a half-written request must not be lost.
+  Future<void> _consumeOpen() async {
+    final inbox = widget.openRequests;
+    final target = inbox?.pending;
+    if (inbox == null || target == null || !mounted) return;
+    inbox.clear();
+    if (_alertBlocked) return;
+    final work = _work;
+    final requests = _requests;
+    switch (target) {
+      case OpenWork():
+        if (work != null && _nothingOnTop) _selectTab(_Tab.work);
+      case OpenTask(:final id):
+        final services = widget.workPlan;
+        if (work == null || services == null) return;
+        if (_nothingOnTop) _selectTab(_Tab.work);
+        // One the phone already has opens at once; opening it reads it again.
+        if (work.entry(id) == null) await work.refresh();
+        // Reading can take seconds: a Time In may have started meanwhile.
+        if (!mounted || _alertBlocked || work.entry(id) == null) return;
+        await openTask(context, work, services, id, onMakeRequest: requests == null ? null : _openRequests);
+      case OpenRequest(:final id):
+        final services = widget.requests;
+        if (requests == null || services == null) return;
+        if (_nothingOnTop) _selectTab(_Tab.requests);
+        if (requests.entry(id) == null) await requests.refresh();
+        if (!mounted || _alertBlocked) return;
+        final entry = requests.entry(id);
+        if (entry == null) return;
+        final easy = _easyController;
+        await (easy == null
+            ? openRequestEntry(context, requests, services, entry)
+            : easyOpenEntry(context, easy, requests, services, entry));
     }
   }
 
@@ -279,7 +361,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _promptRoute = null;
         _promptNavigator = null;
       }
+      _maybeAskAlerts();
     });
+  }
+
+  /// "Get alerts from WorkMate?": once, over Home with nothing else on it.
+  /// Never over a Time In or Time Out, or before the temporary password is
+  /// changed; both ask again when they end.
+  void _maybeAskAlerts() {
+    final alerts = widget.alerts;
+    if (alerts == null || !mounted || _askedAlerts || !alerts.shouldAsk) return;
+    if (_tab != _Tab.home || _flow != null || _promptRoute != null || (_prompt?.wanted ?? false)) return;
+    // A widget tap still being decided would close the question again.
+    if (widget.startRequests?.pending != null || !_nothingOnTop) return;
+    _askedAlerts = true;
+    unawaited(showAlertsAskSheet(context, alerts, ojt: !widget.showReward));
   }
 
   @override
@@ -290,10 +386,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.startRequests?.removeListener(_consumeStart);
     _home.removeListener(_consumeStart);
+    widget.alerts?.removeListener(_maybeAskAlerts);
+    widget.openRequests?.removeListener(_consumeOpen);
     _flow?.abandon();
     _flow?.dispose();
     _home.dispose();
     _history.dispose();
+    _easyController?.dispose();
     _requests?.dispose();
     _work?.dispose();
     _tools?.dispose();
@@ -354,6 +453,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ended?.dispose();
       // A prompt that waited for the flow may open now.
       _maybePrompt();
+      _maybeAskAlerts();
     });
     _home.refresh();
   }
@@ -370,7 +470,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void _selectTab(_Tab tab) {
     setState(() => _tab = tab);
     if (tab == _Tab.history) _history.refresh();
-    if (tab == _Tab.requests) _requests?.refresh();
+    if (tab == _Tab.requests) {
+      _requests?.refresh();
+      _easyController?.start();
+    }
     if (tab == _Tab.work) _work?.refresh();
   }
 
@@ -412,7 +515,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         final services = widget.requests;
         final entry = requests?.entry(row.target!);
         if (requests == null || services == null || entry == null) return;
-        await openRequestEntry(context, requests, services, entry);
+        final easy = _easyController;
+        if (easy == null) {
+          await openRequestEntry(context, requests, services, entry);
+          return;
+        }
+        // One open at a time: a quick second tap must not stack a second page.
+        if (_openingEasy) return;
+        _openingEasy = true;
+        try {
+          await easyOpenEntry(context, easy, requests, services, entry);
+        } finally {
+          _openingEasy = false;
+        }
       case NeedsKind.toolUnresolved || NeedsKind.toolRecords:
         _openTools();
     }
@@ -436,7 +551,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         work != null ? ShortcutTile(id: 'proposals', icon: Icons.lightbulb_outline, label: 'My proposals', onTap: () => _openProposals(work)) : null
       else
         requests != null && requestServices != null
-            ? ShortcutTile(id: 'new-request', icon: Icons.add, label: 'New request', onTap: () => newRequest(context, requests, requestServices))
+            ? ShortcutTile(id: 'new-request', icon: Icons.add, label: 'New request', onTap: _easy ? () => _selectTab(_Tab.requests) : () => newRequest(context, requests, requestServices))
             : null,
     ];
   }
@@ -506,6 +621,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await Future.wait<void>([
       _home.refresh(),
       ?_requests?.refresh(),
+      ?_easyController?.start(),
       ?_work?.refresh(),
       ?_tools?.refresh(),
       ?_teamScopes?.refresh(),
@@ -529,6 +645,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       );
     }
     final requests = _requests;
+    final easy = _easyController;
     final work = _work;
     final body = switch (_tab) {
       _Tab.home => HomeScreen(
@@ -550,7 +667,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           isLeader: _isLeader,
           onMakeRequest: requests == null ? null : _openRequests,
         ),
-      _Tab.requests => RequestsScreen(controller: requests!, services: widget.requests!),
+      _Tab.requests => easy != null
+          ? EasyHomeScreen(
+              controller: easy,
+              list: requests!,
+              services: widget.requests!,
+            )
+          : RequestsScreen(controller: requests!, services: widget.requests!),
       _Tab.history => HistoryScreen(controller: _history, photoUrl: s.photoUrl),
       _Tab.profile => ProfileScreen(
           worker: widget.worker,
@@ -561,6 +684,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           onOpenTools: _openTools,
           agreements: _agreements,
           onOpenAgreements: _openAgreements,
+          alerts: widget.alerts,
         ),
     };
     final tabs = _tabs;

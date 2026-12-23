@@ -403,4 +403,29 @@ void main() {
     await other.dismissRefused('e1');
     expect(await db.pendingById('e1'), isNotNull);
   });
+
+  group('timeInFolderToday', () {
+    test('an unsent pc Time In today wins, with no signal', () async {
+      await repo.submit(await request(TimeDirection.timeIn, '2026-08-18T23:45:00Z'));
+      remote.todayError = const SocketException('down');
+      expect(await repo.timeInFolderToday(), 'p1');
+    });
+
+    test("the server's row when nothing is unsent", () async {
+      remote.todayRow = AttendanceRecord(
+          id: 's1', workDate: '2026-08-19', status: AttendanceStatus.working, timeInFolderId: 'f9');
+      expect(await repo.timeInFolderToday(), 'f9');
+    });
+
+    test("yesterday's unsent Time In is ignored", () async {
+      await repo.submit(await request(TimeDirection.timeIn, '2026-08-17T23:45:00Z'));
+      remote.todayError = const SocketException('down');
+      expect(await repo.timeInFolderToday(), isNull);
+    });
+
+    test('no signal and nothing unsent gives null, never throws', () async {
+      remote.todayError = const SocketException('down');
+      expect(await repo.timeInFolderToday(), isNull);
+    });
+  });
 }

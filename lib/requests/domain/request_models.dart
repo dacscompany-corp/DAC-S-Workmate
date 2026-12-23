@@ -108,6 +108,7 @@ class CatalogItem {
     required this.spec,
     required this.unit,
     required this.category,
+    this.coverPath,
   });
 
   /// Null for a kind this build does not know: offering it would fail at send.
@@ -121,6 +122,7 @@ class CatalogItem {
       spec: (row['spec'] as String?) ?? '',
       unit: row['unit'] as String,
       category: (row['category'] as String?) ?? '',
+      coverPath: row['cover_path'] as String?,
     );
   }
 
@@ -130,6 +132,9 @@ class CatalogItem {
   final String spec;
   final String unit;
   final String category;
+
+  /// The office's photo of it, in the private bucket item-gallery (0140), or null.
+  final String? coverPath;
 
   /// "PVC pipe · 1/2 in (pc)".
   String get label => spec.isEmpty ? '$name ($unit)' : '$name · $spec ($unit)';
@@ -141,5 +146,6 @@ class CatalogItem {
         'spec': spec,
         'unit': unit,
         'category': category,
+        'cover_path': coverPath,
       };
 }

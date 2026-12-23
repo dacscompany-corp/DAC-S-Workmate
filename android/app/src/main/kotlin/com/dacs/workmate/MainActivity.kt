@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
+import com.dacs.workmate.alerts.AlertNotifier
+import com.dacs.workmate.alerts.AlertsBridge
 import com.dacs.workmate.widget.TimeWidgetProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -16,32 +18,39 @@ import java.io.File
 
 private const val APK_MIME = "application/vnd.android.package-archive"
 
-/** The installer, attendance and widget-launch channels for the Dart side. */
+/** The installer, attendance, alerts and widget-launch channels for the Dart side. */
 class MainActivity : FlutterActivity() {
     /** The widget's "IN" / "OUT", held until Dart takes it (once). */
     private var pendingStartFlow: String? = null
+
+    /** What a tapped news alert opens ("task:<id>"), held the same way. */
+    private var pendingOpen: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A restore after the process died replays the ORIGINAL intent: that tap
         // was already handled (or was hours ago), so only a fresh launch counts.
-        if (savedInstanceState == null) takeStartFlowFrom(intent)
+        if (savedInstanceState == null) takeTapFrom(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        takeStartFlowFrom(intent)
+        takeTapFrom(intent)
     }
 
-    private fun takeStartFlowFrom(intent: Intent?) {
+    private fun takeTapFrom(intent: Intent?) {
         if (intent == null) return
         // Reopened from Recents, Android hands back the intent that first
         // started the task -- a widget tap from yesterday must not start today's flow.
         val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        val raw = intent.getStringExtra(TimeWidgetProvider.EXTRA_START_FLOW)
-        intent.removeExtra(TimeWidgetProvider.EXTRA_START_FLOW)
-        if (!fromHistory && raw != null) pendingStartFlow = raw
+        fun take(extra: String): String? {
+            val raw = intent.getStringExtra(extra)
+            intent.removeExtra(extra)
+            return raw.takeUnless { fromHistory }
+        }
+        take(TimeWidgetProvider.EXTRA_START_FLOW)?.let { pendingStartFlow = it }
+        take(AlertNotifier.EXTRA_OPEN)?.let { pendingOpen = it }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -77,13 +86,21 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dacs.workmate/attendance")
             .setMethodCallHandler(AttendanceBridge(applicationContext))
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dacs.workmate/alerts")
+            .setMethodCallHandler(AlertsBridge(applicationContext))
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.dacs.workmate/launch")
             .setMethodCallHandler { call, result ->
-                if (call.method == "takeStartFlow") {
-                    result.success(pendingStartFlow)
-                    pendingStartFlow = null
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "takeStartFlow" -> {
+                        result.success(pendingStartFlow)
+                        pendingStartFlow = null
+                    }
+                    "takeOpen" -> {
+                        result.success(pendingOpen)
+                        pendingOpen = null
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }

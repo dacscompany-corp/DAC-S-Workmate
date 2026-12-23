@@ -166,4 +166,32 @@ void main() {
     expect((await up.folderScopes('u1')).single['work_folder_id'], 'f1');
     await up.close();
   });
+
+  test('lastChangedDraftId: the unsent draft saved last; a queued one never', () async {
+    expect(await db.lastChangedDraftId('u1'), isNull);
+    final a = draft('a');
+    final b = RequestDraft(id: 'b', createdAt: t0.add(const Duration(hours: 1)));
+    await db.saveDraft('u1', a, t0.add(const Duration(hours: 3)));
+    await db.saveDraft('u1', b, t0.add(const Duration(hours: 2)));
+    expect(await db.lastChangedDraftId('u1'), 'a', reason: 'saved last, though created first');
+    await db.saveDraft('u2', draft('z'), t0.add(const Duration(hours: 9)));
+    expect(await db.lastChangedDraftId('u1'), 'a', reason: 'another worker never counts');
+    await db.queueDraft('u1', a, [op('s', OpKind.submit, draftId: 'a')], t0.add(const Duration(hours: 4)));
+    expect(await db.lastChangedDraftId('u1'), 'b', reason: 'a queued draft never');
+    await db.saveDraft('u1', draft('c'), t0.add(const Duration(hours: 2)));
+    expect(await db.lastChangedDraftId('u1'), 'b', reason: 'a tie goes to the later created_at');
+  });
+
+  test('unqueueDraft with now makes the draft the last changed; without now, updated_at stays', () async {
+    final other = RequestDraft(id: 'o', createdAt: t0.add(const Duration(hours: 1)));
+    await db.saveDraft('u1', other, t0.add(const Duration(hours: 5)));
+    await db.queueDraft('u1', draft('d1'), [op('s', OpKind.submit, draftId: 'd1')], t0.add(const Duration(hours: 1)));
+    await db.markFailed('s', 'destinationClosed');
+    expect(await db.unqueueDraft('u1', 'd1'), isTrue);
+    expect(await db.lastChangedDraftId('u1'), 'o', reason: 'updated_at stayed at the queue time');
+    await db.queueDraft('u1', draft('d1'), [op('s2', OpKind.submit, draftId: 'd1')], t0.add(const Duration(hours: 1)));
+    await db.markFailed('s2', 'destinationClosed');
+    expect(await db.unqueueDraft('u1', 'd1', now: t0.add(const Duration(hours: 6))), isTrue);
+    expect(await db.lastChangedDraftId('u1'), 'd1');
+  });
 }

@@ -69,13 +69,14 @@ class AttendanceRecord {
     this.timeInPhotoPath,
     this.timeOutPhotoPath,
     this.timeOutExtraPhotoPaths = const [],
+    this.timeInFolderId,
     this.pending = false,
   });
 
   /// Only the columns the app renders; location columns are admin-only.
   static const columns = 'id,work_date,status,timein_at,timeout_at,'
       'timein_project_name,timeout_project_name,total_minutes,'
-      'timein_photo_path,timeout_photo_path,timeout_extra_photo_paths';
+      'timein_photo_path,timeout_photo_path,timeout_extra_photo_paths,timein_project_system,timein_folder_id';
 
   factory AttendanceRecord.fromRow(Map<String, dynamic> row) => AttendanceRecord(
         id: row['id'] as String,
@@ -89,6 +90,7 @@ class AttendanceRecord {
         timeInPhotoPath: row['timein_photo_path'] as String?,
         timeOutPhotoPath: row['timeout_photo_path'] as String?,
         timeOutExtraPhotoPaths: [for (final p in (row['timeout_extra_photo_paths'] as List?) ?? const []) p as String],
+        timeInFolderId: row['timein_project_system'] == ProjectSystem.pc.wire ? row['timein_folder_id'] as String? : null,
       );
 
   final String id;
@@ -104,6 +106,10 @@ class AttendanceRecord {
 
   /// A WorkMate Time Out's other work photos (0119); the first is [timeOutPhotoPath].
   final List<String> timeOutExtraPhotoPaths;
+
+  /// The PC folder this day's Time In was at (C23); null for pm, office or unknown.
+  /// Only the server's row carries it: the local mirror does not store it.
+  final String? timeInFolderId;
 
   /// True while this day is still only on the phone ("will sync").
   final bool pending;
@@ -124,6 +130,7 @@ class AttendanceRecord {
         timeInPhotoPath: timeInPhotoPath,
         timeOutPhotoPath: timeOutPhotoPath,
         timeOutExtraPhotoPaths: timeOutExtraPhotoPaths,
+        timeInFolderId: timeInFolderId,
         pending: pending ?? this.pending,
       );
 }

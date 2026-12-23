@@ -8,6 +8,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// News alerts need the company's Firebase project. Without its file the app
+// still builds and runs: reminders work, news is off (README, Phone alerts).
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 /**
  * The upload key, when this machine holds it. Kept in android/keystore.properties
  * (gitignored) pointing at a .jks OUTSIDE the repo: an upload key in git lets
@@ -91,6 +95,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // EXIF rotation + mirror of front-camera captures (PhotoPreparer).
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    // News alerts (NewsService). No Analytics.
+    implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-installations")
     testImplementation("junit:junit:4.13.2")
 }
 

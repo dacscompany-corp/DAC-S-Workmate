@@ -134,6 +134,9 @@ void main() {
     test('a catalogue item of an unknown kind is dropped, not guessed', () {
       final pipe = CatalogItem.fromRow({'id': 'c1', 'kind': 'material', 'name': 'PVC pipe', 'spec': '1/2 in', 'unit': 'pc', 'category': 'plumbing'});
       expect(pipe!.label, 'PVC pipe · 1/2 in (pc)');
+      expect(pipe.coverPath, isNull, reason: 'a server before 0140 sends no cover_path');
+      final photo = CatalogItem.fromRow({...pipe.toRow(), 'cover_path': 'o/c1/p.jpg'})!;
+      expect(CatalogItem.fromRow(photo.toRow())!.coverPath, 'o/c1/p.jpg');
       expect(CatalogItem.fromRow({'id': 'c2', 'kind': 'food', 'name': 'Rice', 'spec': '', 'unit': 'kg', 'category': ''}), isNull);
       expect(CatalogItem.fromRow(pipe.toRow())!.kind, ItemKind.material);
     });

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../agreements/ui/agreements_controller.dart';
+import '../alerts/alerts_controller.dart';
+import '../alerts/ui/alerts_sheet.dart';
 import '../attendance/ui/formats.dart';
 import '../attendance/ui/status_pill.dart';
 import '../auth/worker_profile.dart';
@@ -32,6 +34,7 @@ class ProfileScreen extends StatefulWidget {
     this.onOpenTools,
     this.agreements,
     this.onOpenAgreements,
+    this.alerts,
   });
 
   final WorkerProfile worker;
@@ -48,6 +51,9 @@ class ProfileScreen extends StatefulWidget {
   /// found an agreement. Never an amount.
   final AgreementsController? agreements;
   final VoidCallback? onOpenAgreements;
+
+  /// Phone alerts (0147): its row shows while the office has them on for this worker.
+  final AlertsController? alerts;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -86,6 +92,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final at = _acceptedAt;
     final position = w.position?.trim();
     final mine = <Listenable>[?widget.tools, ?widget.agreements];
+    final alerts = widget.alerts;
     return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 28), children: [
       const Text('Profile', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26)),
       const SizedBox(height: 14),
@@ -94,27 +101,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
       const SizedBox(height: 20),
       const Text('ACCOUNT', style: monoLabel),
       const SizedBox(height: 8),
-      _Card(children: [
-        _InfoRow(label: 'Email', value: w.email ?? '--'),
-        if (widget.buyer) const _InfoRow(label: 'Role', value: 'Buyer'),
-        if (!widget.buyer) _InfoRow(label: 'Position', value: position == null || position.isEmpty ? '--' : position),
-        if (!widget.buyer) _InfoRow(label: 'Worker ID', value: w.workerIdLabel),
-        _ActionRow(
-          key: const Key('profile-change-password'),
-          icon: Icons.lock_outline,
-          title: 'Change password',
-          subtitle: 'Update your login',
-          onTap: _changePassword,
-        ),
-        if (!widget.buyer)
+      ListenableBuilder(
+        listenable: Listenable.merge([alerts]),
+        builder: (context, _) => _Card(children: [
+          _InfoRow(label: 'Email', value: w.email ?? '--'),
+          if (widget.buyer) const _InfoRow(label: 'Role', value: 'Buyer'),
+          if (!widget.buyer) _InfoRow(label: 'Position', value: position == null || position.isEmpty ? '--' : position),
+          if (!widget.buyer) _InfoRow(label: 'Worker ID', value: w.workerIdLabel),
           _ActionRow(
-            key: const Key('profile-terms'),
-            icon: Icons.gavel,
-            title: 'Terms & Conditions',
-            subtitle: at == null ? 'Read the terms you accepted' : 'Accepted ${shortDate(at)}',
-            onTap: _openTerms,
+            key: const Key('profile-change-password'),
+            icon: Icons.lock_outline,
+            title: 'Change password',
+            subtitle: 'Update your login',
+            onTap: _changePassword,
           ),
-      ]),
+          if (!widget.buyer)
+            _ActionRow(
+              key: const Key('profile-terms'),
+              icon: Icons.gavel,
+              title: 'Terms & Conditions',
+              subtitle: at == null ? 'Read the terms you accepted' : 'Accepted ${shortDate(at)}',
+              onTap: _openTerms,
+            ),
+          if (alerts != null && alerts.on)
+            _ActionRow(
+              key: const Key('profile-alerts'),
+              icon: Icons.notifications_outlined,
+              title: 'Phone alerts',
+              subtitle: alerts.allowed ? 'On' : 'Off · Tap to turn on',
+              onTap: () => showAlertsSheet(context, alerts),
+            ),
+        ]),
+      ),
       const SizedBox(height: 24),
       OutlinedButton.icon(
         onPressed: widget.onSignOut,

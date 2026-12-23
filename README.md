@@ -25,6 +25,18 @@ with the same rules and words as DACS Attendance.
 - A Time In made with no signal says "Not sent yet" and sends itself when signal returns, even after the app
   is closed.
 
+## Phone alerts (0147)
+
+Design: `Dacs Web/docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md`. The office turns them on per
+worker in Dacs Web → Users → Navigator.
+
+- Reminders (Time In, Time Out) are made by the phone itself and need no signal and no Google account.
+- News (tasks, requests) comes through Firebase and needs `android/app/google-services.json` from the company's
+  Firebase project, with both `com.dacs.workmate` and `com.dacs.workmate.debug` in it. Without the file the app still
+  builds; news is then off. **Check the file is there before building a release.**
+- The project's private key belongs only in Supabase's secrets (`FIREBASE_SERVICE_ACCOUNT`), never in this repo.
+- To check a phone: Profile → Phone alerts → Send a test alert.
+
 ## Release rules
 
 - Bump `version:` in `pubspec.yaml` on EVERY release. The number after `+` is the versionCode:

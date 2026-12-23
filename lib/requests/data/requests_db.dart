@@ -120,6 +120,18 @@ class RequestsDb {
       .map((m) => RequestDraft.fromJson(Map<String, dynamic>.from(jsonDecode(m['body']! as String) as Map)))
       .toList();
 
+  /// The unsent draft changed most recently: highest `updated_at`, ties to
+  /// the later `created_at`. Null when the worker has none.
+  Future<String?> lastChangedDraftId(String workerId) async {
+    final rows = await _db.query('request_draft',
+        columns: ['id'],
+        where: 'worker_id = ? and queued = 0',
+        whereArgs: [workerId],
+        orderBy: 'updated_at desc, created_at desc',
+        limit: 1);
+    return rows.isEmpty ? null : rows.first['id']! as String;
+  }
+
   Future<RequestDraft?> draft(String workerId, String id) async {
     final rows = await _db.query('request_draft', where: 'worker_id = ? and id = ?', whereArgs: [workerId, id], limit: 1);
     return rows.isEmpty
@@ -166,8 +178,9 @@ class RequestsDb {
       });
 
   /// A refused draft back to editing: its (all refused) ops go, it is no
-  /// longer queued. Refused if any of its ops could still be sent.
-  Future<bool> unqueueDraft(String workerId, String draftId) => _db.transaction((txn) async {
+  /// longer queued. Refused if any of its ops could still be sent. With [now]
+  /// it also becomes the last changed draft (`updated_at`).
+  Future<bool> unqueueDraft(String workerId, String draftId, {DateTime? now}) => _db.transaction((txn) async {
         // Its request already reached the server: sending it again would duplicate it.
         final landed = await txn.query('request_link', where: 'draft_id = ?', whereArgs: [draftId], limit: 1);
         if (landed.isNotEmpty) return false;
@@ -175,7 +188,7 @@ class RequestsDb {
             where: 'worker_id = ? and draft_id = ? and failed_permanently = 0', whereArgs: [workerId, draftId], limit: 1);
         if (live.isNotEmpty) return false;
         await txn.delete('request_op', where: 'worker_id = ? and draft_id = ?', whereArgs: [workerId, draftId]);
-        await txn.update('request_draft', {'queued': 0}, where: 'worker_id = ? and id = ?', whereArgs: [workerId, draftId]);
+        await txn.update('request_draft', {'queued': 0, if (now != null) 'updated_at': now.millisecondsSinceEpoch}, where: 'worker_id = ? and id = ?', whereArgs: [workerId, draftId]);
         return true;
       });
 

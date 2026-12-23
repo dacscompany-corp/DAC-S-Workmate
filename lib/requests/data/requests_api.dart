@@ -99,6 +99,9 @@ abstract interface class RequestsApi {
 
   /// Unsent drafts still being edited, newest first.
   Future<List<RequestDraft>> drafts();
+
+  /// The unsent draft changed most recently (saved, or returned to editing), or null.
+  Future<String?> lastChangedDraft();
   RequestDraft newDraft();
   Future<void> saveDraft(RequestDraft draft);
 

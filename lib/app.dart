@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'agreements/agreements_services.dart';
+import 'alerts/alert_target.dart';
+import 'alerts/alerts_controller.dart';
 import 'app_controller.dart';
 import 'attendance/attendance_services.dart';
 import 'profile/account_services.dart';
@@ -45,6 +47,7 @@ class WorkMateApp extends StatefulWidget {
     this.agreements,
     this.scopes,
     this.scopesMemory,
+    this.alerts,
     this.requestsFailedToStart = false,
     this.workPlanFailedToStart = false,
   });
@@ -87,6 +90,9 @@ class WorkMateApp extends StatefulWidget {
   /// Whether each worker's last online Team scopes answer showed the row.
   final TeamScopesMemory? scopesMemory;
 
+  /// Phone alerts (0147); null shows neither the question nor the Profile row.
+  final AlertsController? alerts;
+
   /// Requests' / My Work's phone storage failed to open at start (main.dart);
   /// Home then never claims "All sent" or "all caught up".
   final bool requestsFailedToStart;
@@ -98,21 +104,26 @@ class WorkMateApp extends StatefulWidget {
 
 class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
   final _inbox = StartFlowInbox();
+  final _alertInbox = AlertInbox();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controller.addListener(_gateStartFlow);
+    widget.controller.addListener(_gateOpen);
     widget.controller.start();
     _takeLaunch();
+    _takeOpen();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_gateStartFlow);
+    widget.controller.removeListener(_gateOpen);
     _inbox.dispose();
+    _alertInbox.dispose();
     super.dispose();
   }
 
@@ -123,6 +134,7 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
       widget.onResumed?.call();
       unawaited(widget.controller.refreshOjt());
       _takeLaunch();
+      _takeOpen();
     }
   }
 
@@ -142,6 +154,25 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
     if (resolveStartFlow(request, widget.controller.state, flowOpen: false) == StartFlowDecision.drop) _inbox.clear();
   }
 
+  Future<void> _takeOpen() async {
+    final target = await widget.launches?.takeOpen();
+    // Decided before Home hears of it: what it opens would cover the update screen.
+    if (target == null || !mounted || _alertDecision() == StartFlowDecision.drop) return;
+    _alertInbox.put(target);
+  }
+
+  /// The app-level half of resolveAlert, as [_gateStartFlow].
+  void _gateOpen() {
+    if (_alertInbox.pending != null && _alertDecision() == StartFlowDecision.drop) _alertInbox.clear();
+  }
+
+  StartFlowDecision _alertDecision() => resolveAlert(
+        widget.controller.state,
+        flowOpen: false,
+        promptOpen: false,
+        updateRequired: widget.controller.requiredUpdate != null && !kDebugMode,
+      );
+
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: "DAC'S WorkMate",
@@ -158,7 +189,7 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
               TermsUnavailable() => GateUnavailableScreen(onRetry: c.retryStartup, onSignOut: c.signOut),
               // A changed OJT answer rebuilds Home (its reward is chosen at
               // start), but never under an open Time In / Time Out.
-              Ready(:final worker, :final ojt) => ReadyHome(
+              Ready(:final worker, :final ojt, :final easyRequests) => ReadyHome(
                 workerId: worker.id,
                 ojt: ojt,
                 modules: HomeModules(
@@ -178,15 +209,18 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
                   services: widget.attendance,
                   account: widget.account,
                   startRequests: _inbox,
+                  openRequests: _alertInbox,
                   requests: m.requests,
                   workPlan: m.workPlan,
                   tools: m.tools,
                   agreements: m.agreements,
                   scopes: m.scopes,
                   scopesMemory: widget.scopesMemory,
+                  alerts: widget.alerts,
                   requestsFailedToStart: m.requestsFailedToStart,
                   workPlanFailedToStart: m.workPlanFailedToStart,
                   showReward: m.showReward,
+                  easyRequests: easyRequests,
                   onFlowChanged: onFlowChanged,
                 ),
               ),

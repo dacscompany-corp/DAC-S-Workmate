@@ -11,6 +11,9 @@ const _readTimeout = Duration(seconds: 15);
 const _rpcTimeout = Duration(seconds: 20);
 const _uploadTimeout = Duration(seconds: 60);
 
+/// The most rows the server puts in one answer. It says nothing about the rest.
+const _catalogPage = 1000;
+
 /// {requester}/{request}/{photo}.jpg — the only shape 0085's upload policy
 /// and pr_attach_photo accept.
 String requestPhotoPath({required String workerId, required String requestId, required String photoId}) =>
@@ -91,9 +94,24 @@ class SupabaseRequestRemote implements RequestRemote {
   @override
   Future<List<MyTeam>> myTeams() async => _rows(await _client.rpc('pr_my_teams').timeout(_readTimeout)).map(MyTeam.fromRow).toList();
 
+  /// Read in pages: the office's list is longer than one answer. The order is
+  /// pr_catalog's own with the id last, so no item falls between two pages.
   @override
-  Future<List<CatalogItem>> catalog() async =>
-      _rows(await _client.rpc('pr_catalog').timeout(_readTimeout)).map(CatalogItem.fromRow).whereType<CatalogItem>().toList();
+  Future<List<CatalogItem>> catalog() async {
+    final items = <CatalogItem>[];
+    for (var from = 0;; from += _catalogPage) {
+      final page = _rows(await _client
+          .rpc('pr_catalog')
+          .order('kind', ascending: true)
+          .order('name', ascending: true)
+          .order('spec', ascending: true)
+          .order('id', ascending: true)
+          .range(from, from + _catalogPage - 1)
+          .timeout(_readTimeout));
+      items.addAll(page.map(CatalogItem.fromRow).whereType<CatalogItem>());
+      if (page.length < _catalogPage) return items;
+    }
+  }
 
   @override
   Future<List<Map<String, dynamic>>> myRequests() async =>

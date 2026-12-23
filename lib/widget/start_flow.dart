@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../alerts/alert_target.dart';
 import '../app_controller.dart';
 import '../attendance/domain/work_date.dart';
 
@@ -63,9 +64,11 @@ class StartFlowInbox extends ChangeNotifier {
   }
 }
 
-/// The tap MainActivity received, taken once.
+/// The tap MainActivity received, taken once: a widget button or a reminder
+/// ([take]), or a news alert ([takeOpen]).
 abstract interface class LaunchRequests {
   Future<TimeDirection?> take();
+  Future<AlertTarget?> takeOpen();
 }
 
 class ChannelLaunchRequests implements LaunchRequests {
@@ -79,6 +82,16 @@ class ChannelLaunchRequests implements LaunchRequests {
       return startFlowFromExtra(await _channel.invokeMethod<String>('takeStartFlow'));
     } catch (e) {
       debugPrint('No widget request: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<AlertTarget?> takeOpen() async {
+    try {
+      return alertTargetFrom(await _channel.invokeMethod<String>('takeOpen'));
+    } catch (e) {
+      debugPrint('No alert request: $e');
       return null;
     }
   }

@@ -9,6 +9,16 @@ import 'package:workmate/tools/data/tools_saved_copy.dart';
 import 'package:workmate/tools/tools_services.dart';
 import 'package:workmate/auth/worker_profile.dart';
 import 'package:workmate/profile/account_services.dart';
+import 'package:workmate/profile/profile_screen.dart';
+import 'package:workmate/requests/data/requests_api.dart';
+import 'package:workmate/requests/domain/remote_request.dart';
+import 'package:workmate/requests/domain/request_draft.dart';
+import 'package:workmate/requests/domain/request_status.dart';
+import 'package:workmate/requests/compose/compose_screen.dart';
+import 'package:workmate/requests/easy/easy_basket_screen.dart';
+import 'package:workmate/requests/easy/easy_home_screen.dart';
+import 'package:workmate/requests/easy/easy_track_screen.dart';
+import 'package:workmate/requests/list/requests_screen.dart';
 import 'package:workmate/requests/requests_services.dart';
 import 'package:workmate/ui/home_shell.dart';
 import 'package:workmate/ui/ready_home.dart';
@@ -17,6 +27,7 @@ import 'package:workmate/workplan/workplan_services.dart';
 
 import '../attendance/fakes.dart';
 import '../agreements/agreement_fakes.dart';
+import '../requests/domain/request_models_test.dart' show requestDoc;
 import '../requests/request_fakes.dart';
 import '../tools/tool_fakes.dart';
 import '../workplan/workplan_fakes.dart';
@@ -89,6 +100,134 @@ void main() {
     }
     expect(find.byType(NavigationDestination), findsNWidgets(5));
     expect(rewards.weekStarts, isNotEmpty);
+  });
+
+  group('the Easy Requests tab (switch on)', () {
+    late FakeRequestsApi api;
+    late FakeAttendance attendance;
+
+    HomeShell shell({required bool easy, WorkerProfile who = juan}) => HomeShell(
+          key: const Key('the-shell'),
+          worker: who,
+          versionName: '0.22.0',
+          onSignOut: () async {},
+          services: AttendanceServices(
+            attendance: attendance,
+            device: FakeDevice(),
+            scheduler: FakeScheduler(),
+            trustedNow: () async => null,
+            photoUrl: (_) async => null,
+            openSettings: (_) async {},
+            cameraStep: (context, args) => const Text('camera'),
+            queueSettled: QueueSettled(),
+            rewards: rewards,
+          ),
+          account: AccountServices(changePassword: (_) async {}, termsAcceptedAt: () async => null),
+          workPlan: WorkPlanServices(api: FakeWorkPlanApi(), takePhoto: (_) async => null),
+          requests: RequestsServices(api: api, takePhoto: (_) async => null),
+          easyRequests: easy,
+        );
+
+    Future<void> mount(WidgetTester tester, {required bool easy, List<RequestEntry> entries = const [], List<RequestDraft> drafts = const []}) async {
+      api = FakeRequestsApi()..view = RequestsView(entries: entries);
+      for (final d in drafts) {
+        api.savedDrafts[d.id] = d;
+      }
+      attendance = FakeAttendance();
+      useTallPhone(tester);
+      await tester.pumpWidget(still(shell(easy: easy)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openRequestsTab(WidgetTester tester) async {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Requests')));
+      await tester.pumpAndSettle();
+    }
+
+    final fixMe = RequestEntry(state: SyncState.needsResolution, remote: RemoteRequest.fromJson(requestDoc()));
+    final aDraft = RequestDraft(id: 'd1', createdAt: DateTime.utc(2026, 11, 11), destination: site, lines: [DraftLine.fromCatalog('l1', pipe)]);
+
+    testWidgets('switch on: the Requests tab is the Easy home', (tester) async {
+      await mount(tester, easy: true);
+      await openRequestsTab(tester);
+      expect(find.byType(EasyHomeScreen), findsOneWidget);
+      expect(find.byType(RequestsScreen), findsNothing);
+      expect(find.byKey(const Key('requests-badge')), findsOneWidget, reason: 'the badge stays');
+    });
+
+    void statusBar(WidgetTester tester, double height) {
+      tester.view.padding = FakeViewPadding(top: height * tester.view.devicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+    }
+
+    testWidgets("the Easy home's title sits exactly where the other tabs have theirs, below the phone's status bar", (tester) async {
+      await mount(tester, easy: true);
+      statusBar(tester, 40);
+      await openRequestsTab(tester);
+      expect(tester.getTopLeft(find.byType(EasyHomeScreen)).dy, 40);
+      final title = find.descendant(of: find.byType(EasyHomeScreen), matching: find.text('Requests'));
+      final at = tester.getTopLeft(title);
+      final style = tester.widget<Text>(title).style!;
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Profile')));
+      await tester.pumpAndSettle();
+      final other = find.descendant(of: find.byType(ProfileScreen), matching: find.text('Profile'));
+      expect(at, tester.getTopLeft(other));
+      expect((style.fontSize, style.fontWeight, style.color), (tester.widget<Text>(other).style!.fontSize, tester.widget<Text>(other).style!.fontWeight, null));
+    });
+
+    testWidgets("switch off: today's Requests screen, unchanged", (tester) async {
+      await mount(tester, easy: false);
+      await openRequestsTab(tester);
+      expect(find.byType(RequestsScreen), findsOneWidget);
+      expect(find.byType(EasyHomeScreen), findsNothing);
+      statusBar(tester, 40);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(RequestsScreen)).dy, 40);
+    });
+
+    testWidgets('switch on: Home New request opens the Easy tab; Fix opens tracking; Finish opens the basket', (tester) async {
+      await mount(tester, easy: true, entries: [fixMe], drafts: [aDraft]);
+      await tester.ensureVisible(find.byKey(const Key('shortcut-new-request')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shortcut-new-request')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EasyHomeScreen), findsOneWidget);
+      expect(find.byType(ComposeScreen), findsNothing);
+
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Home')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('needs-fixRequest-r1')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EasyTrackScreen), findsOneWidget);
+      Navigator.of(tester.element(find.byType(EasyTrackScreen))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('needs-finishDraft-d1')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EasyBasketScreen), findsOneWidget);
+      expect(find.byType(ComposeScreen), findsNothing);
+    });
+
+    testWidgets('switch on: a quick double tap on Finish opens the basket once', (tester) async {
+      await mount(tester, easy: true, drafts: [aDraft]);
+      final onOpen = tester.widget<InkWell>(find.descendant(of: find.byKey(const Key('needs-finishDraft-d1')), matching: find.byType(InkWell)).first).onTap!;
+      onOpen();
+      onOpen();
+      await tester.pumpAndSettle();
+      expect(find.byType(EasyBasketScreen), findsOneWidget);
+      Navigator.of(tester.element(find.byType(EasyBasketScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(EasyBasketScreen), findsNothing, reason: 'one route, not two');
+    });
+
+    testWidgets('the look never changes while the shell is up', (tester) async {
+      await mount(tester, easy: false);
+      await tester.pumpWidget(still(shell(easy: true)));
+      await tester.pumpAndSettle();
+      await openRequestsTab(tester);
+      expect(find.byType(RequestsScreen), findsOneWidget);
+      expect(find.byType(EasyHomeScreen), findsNothing);
+    });
   });
 
   group('HomeModules (what an account is given)', () {
