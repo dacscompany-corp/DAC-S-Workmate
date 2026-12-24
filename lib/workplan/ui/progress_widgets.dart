@@ -1,37 +1,83 @@
 import 'package:flutter/material.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/wm_look.dart';
 import '../domain/wp_progress.dart';
 
-Color nextToneColor(NextTone t) => switch (t) {
-      NextTone.danger => WmColors.danger,
-      NextTone.brown => WmColors.brown,
-      NextTone.green => WmColors.green,
-      NextTone.normal => WmColors.textSecondary,
-    };
-
-/// The card's 4-part bar (Phase 2 spec §4.6).
+/// The card's four steps, each with its name (Design 1).
 class TaskProgressBar extends StatelessWidget {
   const TaskProgressBar({super.key, required this.progress});
 
   final WpProgress progress;
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        for (var i = 0; i < 4; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
-          Expanded(
-            child: Container(
-              key: Key('bar-$i-${progress.reached[i] ? 'on' : 'off'}'),
-              height: 4,
-              decoration: BoxDecoration(
-                color: progress.reached[i] ? WmColors.green : WmColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
+  Widget build(BuildContext context) {
+    final p = progress;
+    return Semantics(
+      container: true,
+      label: 'Step ${p.count} of 4${p.count == 0 ? '' : ': ${wpStepLabels[p.count - 1]}'}',
+      excludeSemantics: true,
+      child: WmNameColumns(
+        names: wpStepLabels,
+        style: _name.copyWith(fontWeight: FontWeight.w700),
+        gap: 6,
+        builder: (i) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            key: Key('bar-$i-${p.reached[i] ? 'on' : 'off'}'),
+            height: 8,
+            decoration: BoxDecoration(
+              color: p.reached[i] ? WmColors.green : WmColors.inert,
+              borderRadius: BorderRadius.circular(4),
             ),
           ),
-        ],
-      ]);
+          const SizedBox(height: 6),
+          Text(wpStepLabels[i],
+              maxLines: 1,
+              style: p.reached[i] ? _name.copyWith(fontWeight: FontWeight.w700, color: WmColors.green) : _name),
+        ]),
+      ),
+    );
+  }
+
+  static final _name = WmLook.small.copyWith(height: 1.1);
+}
+
+/// What happens next with a task, in a soft box under its steps.
+class NextLine extends StatelessWidget {
+  const NextLine({super.key, required this.progress, required this.onPhone});
+
+  final WpProgress progress;
+
+  /// Something about this task still waits on the phone.
+  final bool onPhone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, ink) = switch (progress.tone) {
+      NextTone.danger => (WmColors.dangerTint, WmColors.danger),
+      NextTone.brown => (WmColors.brownTint, WmColors.brownDeep),
+      NextTone.green => (WmColors.greenTint, WmColors.greenDeep),
+      NextTone.normal => (WmColors.field, WmColors.textSoft),
+    };
+    final icon = switch (progress.tone) {
+      _ when onPhone => Icons.smartphone,
+      NextTone.danger => Icons.priority_high,
+      NextTone.brown => Icons.schedule,
+      NextTone.green => progress.current == null ? Icons.check : Icons.calendar_month_outlined,
+      NextTone.normal => Icons.info_outline,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        Icon(icon, size: 24, color: ink),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(progress.next, style: WmLook.small.copyWith(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
+        ),
+      ]),
+    );
+  }
 }
 
 /// The sheet's step tracker (Phase 2 spec §7). The current step's ring is red

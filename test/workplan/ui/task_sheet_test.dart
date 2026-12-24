@@ -50,7 +50,8 @@ void main() {
     expect(find.byKey(const Key('step-1-done')), findsOneWidget);
     expect(find.byKey(const Key('step-2-current')), findsOneWidget);
     expect(find.byKey(const Key('step-3-todo')), findsOneWidget);
-    expect(find.byKey(const Key('done')), findsOneWidget, reason: 'REPORT DONE is the main button');
+    expect(find.byKey(const Key('done')), findsOneWidget, reason: 'FINISHED is the main button');
+    expect(find.text('FINISHED'), findsOneWidget);
   });
 
   testWidgets('checked by the leader: a line under step 3; reported work says the office checks it', (tester) async {
@@ -99,11 +100,12 @@ void main() {
     expect(find.text('This task is no longer on your list.'), findsOneWidget);
   });
 
-  testWidgets('a completed task: no main button, "Completed." under the tracker', (tester) async {
+  testWidgets('an approved task: no main button, "Approved by the office." under the tracker', (tester) async {
     api.view = WorkPlanView(entries: [WpEntry(task: task0(taskDoc(ackVersion: 1, status: 'completed')))]);
     await openSheet(tester);
     expect(find.byType(WmSheetButton), findsNothing);
-    expect(find.text('Completed.'), findsOneWidget);
+    expect(find.text('Approved by the office.'), findsOneWidget);
+    expect(find.text('Completed'), findsNothing);
   });
 
   testWidgets('sending clears the draft; the sent photo is not deleted', (tester) async {

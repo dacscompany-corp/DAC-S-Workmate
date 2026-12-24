@@ -7,11 +7,11 @@ import '../domain/wp_rules.dart';
 import '../domain/wp_task.dart';
 import 'workplan_copy.dart';
 
-/// "Wed 14 Oct – Fri 16 Oct", "From Wed 14 Oct", "Until Fri 16 Oct", or
+/// "Wed 14 Oct to Fri 16 Oct", "From Wed 14 Oct", "Until Fri 16 Oct", or
 /// "No date yet". Calendar dates, read as they are.
 String plannedLabel(WpTask t) {
   final s = t.plannedStart, e = t.plannedEnd;
-  if (s != null && e != null) return s == e ? calendarDay(s) : '${calendarDay(s)} – ${calendarDay(e)}';
+  if (s != null && e != null) return s == e ? calendarDay(s) : '${calendarDay(s)} to ${calendarDay(e)}';
   if (s != null) return 'From ${calendarDay(s)}';
   if (e != null) return 'Until ${calendarDay(e)}';
   return 'No date yet';

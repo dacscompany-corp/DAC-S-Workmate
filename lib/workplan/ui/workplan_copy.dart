@@ -12,22 +12,15 @@ import '../domain/wp_task.dart';
 String statusLabel(WpStatus s, {bool sentBack = false}) => switch (s) {
       WpStatus.notStarted => 'Not started',
       WpStatus.inProgress => sentBack ? 'Sent back' : 'In progress',
-      WpStatus.reportedDone => 'Reported done',
+      WpStatus.reportedDone => 'Finished',
       WpStatus.leaderChecked => 'Checked by leader',
-      WpStatus.completed => 'Completed',
+      WpStatus.completed => 'Approved',
     };
 
 String roleLabel(WpRole r) => switch (r) {
       WpRole.responsible => 'Responsible',
       WpRole.helper => 'Helper',
       WpRole.leader => 'Team leader',
-    };
-
-String groupLabel(WpGroup g) => switch (g) {
-      WpGroup.today => 'Today',
-      WpGroup.upcoming => 'Upcoming',
-      WpGroup.waiting => 'Waiting',
-      WpGroup.done => 'Done (last 14 days)',
     };
 
 String problemKindLabel(String kind) => switch (kind) {
@@ -50,7 +43,7 @@ String opLabel(WpOp op) => switch (op.kind) {
       WpOpKind.start => 'Start work',
       WpOpKind.progress => 'Progress report',
       WpOpKind.blocker => 'Problem report',
-      WpOpKind.done => 'Report done',
+      WpOpKind.done => 'Finished',
       WpOpKind.check => 'Check this work',
       WpOpKind.propose => 'Proposal: ${(op.body['title'] as String?) ?? ''}',
       WpOpKind.photo => 'A photo',

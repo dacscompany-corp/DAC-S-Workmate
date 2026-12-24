@@ -6,7 +6,6 @@ import 'package:workmate/requests/domain/request_status.dart';
 import 'package:workmate/ui/theme.dart';
 import 'package:workmate/ui/wm_sheet.dart';
 import 'package:workmate/workplan/data/workplan_api.dart';
-import 'package:workmate/workplan/data/wp_hint_store.dart';
 import 'package:workmate/workplan/domain/wp_op.dart';
 import 'package:workmate/workplan/domain/wp_rules.dart';
 import 'package:workmate/workplan/domain/wp_task.dart';
@@ -97,114 +96,84 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('My Work: chips with counts, Today first, notes; no proposals for a worker', (tester) async {
+  testWidgets('My Work: four tiles with counts, Today first, notes; no proposals for a worker', (tester) async {
     api.view = viewOf([
       taskDoc(id: 't1', title: 'Skim coat', ackVersion: null),
       taskDoc(id: 't2', title: 'Cabinets', ackVersion: 1, start: '2026-10-20', end: '2026-10-21'),
       taskDoc(id: 't3', title: 'Garage', ackVersion: 1, blocked: true),
     ]);
     await open(tester, MyWorkScreen(controller: controller, services: services, isLeader: false));
-    for (final (chip, n) in [('chip-today', '1'), ('chip-upcoming', '1'), ('chip-waiting', '1'), ('chip-done', '0')]) {
+    for (final (chip, name, n) in [('chip-today', 'Today', '1'), ('chip-upcoming', 'Later', '1'), ('chip-waiting', 'Waiting', '1'), ('chip-done', 'Done', '0')]) {
       expect(find.descendant(of: find.byKey(Key(chip)), matching: find.text(n)), findsOneWidget, reason: chip);
+      expect(find.descendant(of: find.byKey(Key(chip)), matching: find.text(name)), findsOneWidget, reason: chip);
     }
+    expect(find.text('Upcoming'), findsNothing);
     expect(find.text('Skim coat'), findsOneWidget, reason: 'Today is selected when the tab opens');
     expect(find.text('Cabinets'), findsNothing);
     expect(find.text('New'), findsOneWidget);
-    expect(find.text('Next: read the task'), findsOneWidget);
+    expect(find.text('Read the task'), findsOneWidget);
     await tester.tap(find.byKey(const Key('chip-upcoming')));
     await tester.pumpAndSettle();
     expect(find.text('Cabinets'), findsOneWidget);
+    expect(find.text('Nothing to do yet'), findsOneWidget);
     expect(find.text('Skim coat'), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('chip-done'))); // the chip row scrolls sideways
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chip-done')));
     await tester.pumpAndSettle();
     expect(find.text('No tasks here right now.'), findsOneWidget);
-    expect(find.text('Meeting notes (1)'), findsOneWidget);
+    expect(find.text('Meeting notes'), findsOneWidget);
+    expect(find.text('1 note'), findsOneWidget);
     expect(find.byKey(const Key('open-proposals')), findsNothing);
     await tester.tap(find.byKey(const Key('open-notes')));
     await tester.pumpAndSettle();
     expect(find.text('Skim coat first, then cabinets.'), findsOneWidget);
   });
 
-  testWidgets('a swipe opens the task on that form and sends nothing; the hint goes and stays gone', (tester) async {
-    final hints = MemoryWpHintStore();
-    services = WorkPlanServices(api: api, takePhoto: (_) async => '/raw/shot.jpg', hints: hints);
+  testWidgets('Finished on the card opens the form and sends nothing', (tester) async {
     api.view = viewOf([taskDoc(ackVersion: 1, status: 'in_progress')]);
     await open(tester, MyWorkScreen(controller: controller, services: services, isLeader: false));
-    expect(find.byKey(const Key('swipe-hint')), findsOneWidget);
-    await tester.timedDrag(find.byKey(const Key('task-t1')), const Offset(-120, 0), const Duration(milliseconds: 300));
+    await tester.tap(find.byKey(const Key('card-finished-t1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('swipe-hint')), findsNothing);
-    expect(hints.swipeSeen, isTrue);
-    await tester.tap(find.byKey(const Key('swipe-problem-t1')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('problem-field')), findsOneWidget, reason: 'the sheet opened on Report a problem');
-    expect(api.calls, isEmpty, reason: 'nothing is sent by a swipe');
+    expect(find.byKey(const Key('note-field')), findsOneWidget, reason: 'the sheet opened on Finished');
+    expect(find.text('Send to the office'), findsOneWidget);
+    expect(api.calls, isEmpty, reason: 'nothing is sent by a button on the card');
     await tester.binding.handlePopRoute(); // form → task
     await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute(); // task → closed
-    await tester.pumpAndSettle();
-    // A fresh screen (new state), as when the tab is opened again: only the store remembers.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(wrap(MyWorkScreen(controller: controller, services: services, isLeader: false)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('swipe-hint')), findsNothing, reason: 'remembered');
+    expect(find.byKey(const Key('step-tracker')), findsOneWidget);
   });
 
-  group('one open card at a time', () {
-    Future<void> openTwo(WidgetTester tester) async {
+  testWidgets('Problem on the card opens Report a problem', (tester) async {
+    api.view = viewOf([taskDoc(role: 'helper', ackVersion: 1, status: 'in_progress')]);
+    await open(tester, MyWorkScreen(controller: controller, services: services, isLeader: false));
+    await tester.tap(find.byKey(const Key('card-problem-t1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('problem-field')), findsOneWidget);
+    expect(api.calls, isEmpty);
+  });
+
+  testWidgets('one word for one thing: "Reported done" and "Report done" are gone', (tester) async {
+    for (final status in ['in_progress', 'reported_done']) {
       api.view = viewOf([
-        taskDoc(id: 't1', title: 'Skim coat', ackVersion: 1, status: 'in_progress'),
-        taskDoc(id: 't2', title: 'Cabinets', ackVersion: 1, status: 'in_progress'),
+        taskDoc(ackVersion: 1, status: status, history: [
+          {'id': 5, 'kind': 'reported_done', 'note': '', 'by': 'Juan', 'at': '2026-10-14T01:00:00+00:00'},
+        ]),
       ]);
-      await open(tester, MyWorkScreen(controller: controller, services: services, isLeader: false));
-    }
-
-    Future<void> swipe(WidgetTester tester, String id) async {
-      await tester.timedDrag(find.byKey(Key('task-$id')), const Offset(-120, 0), const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-    }
-
-    double titleX(WidgetTester tester, String t) => tester.getTopLeft(find.text(t)).dx;
-
-    testWidgets('one card open at a time', (tester) async {
-      await openTwo(tester);
-      final x1 = titleX(tester, 'Skim coat');
-      final x2 = titleX(tester, 'Cabinets');
-      await swipe(tester, 't1');
-      expect(titleX(tester, 'Skim coat'), lessThan(x1));
-      await swipe(tester, 't2');
-      expect(titleX(tester, 'Skim coat'), x1);
-      expect(titleX(tester, 'Cabinets'), lessThan(x2));
-    });
-
-    testWidgets('tapping another card closes the open one', (tester) async {
-      await openTwo(tester);
-      final x1 = titleX(tester, 'Skim coat');
-      await swipe(tester, 't1');
-      expect(titleX(tester, 'Skim coat'), lessThan(x1));
-      await tester.tap(find.byKey(const Key('task-t2')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('swipe-hint')), findsNothing);
+      await openTaskSheet(tester);
+      expect(find.textContaining(RegExp('finished', caseSensitive: false)), findsWidgets);
+      for (final old in [RegExp('reported done', caseSensitive: false), RegExp('report done', caseSensitive: false)]) {
+        expect(find.textContaining(old), findsNothing);
+      }
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(titleX(tester, 'Skim coat'), x1);
-    });
+    }
+  });
 
-    testWidgets('switching chip closes the open card', (tester) async {
-      await openTwo(tester);
-      final x1 = titleX(tester, 'Skim coat');
-      await swipe(tester, 't1');
-      expect(titleX(tester, 'Skim coat'), lessThan(x1));
-      for (final k in const ['chip-upcoming', 'chip-today']) {
-        await tester.ensureVisible(find.byKey(Key(k)));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(Key(k)));
-        await tester.pumpAndSettle();
-      }
-      expect(titleX(tester, 'Skim coat'), x1);
-    });
+  testWidgets('switching the tile shows its tasks, and a tile says when it is chosen', (tester) async {
+    final semantics = tester.ensureSemantics();
+    api.view = viewOf([taskDoc(ackVersion: 1)]);
+    await open(tester, MyWorkScreen(controller: controller, services: services, isLeader: false));
+    expect(tester.getSemantics(find.byKey(const Key('chip-today'))), containsSemantics(isSelected: true, isButton: true));
+    expect(tester.getSemantics(find.byKey(const Key('chip-waiting'))), containsSemantics(isSelected: false, isButton: true));
+    semantics.dispose();
   });
 
   testWidgets('a tap on a card opens the task sheet', (tester) async {
@@ -445,7 +414,7 @@ void main() {
     expect(find.byKey(const Key('proposals-sheet')), findsNothing);
   });
 
-  testWidgets('a leader opens My proposals from the pill on My Work', (tester) async {
+  testWidgets('a leader opens My proposals from its row on My Work', (tester) async {
     await open(tester, MyWorkScreen(controller: controller, services: services, isLeader: true));
     await tester.ensureVisible(find.byKey(const Key('open-proposals')));
     await tester.pumpAndSettle();

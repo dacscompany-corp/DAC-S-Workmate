@@ -259,6 +259,7 @@ void main() {
     testWidgets('a target while Compose has typed text opens on top; closing it shows the text again', (tester) async {
       await show(tester);
       await tester.scrollUntilVisible(find.byKey(const Key('shortcut-new-request')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('shortcut-new-request')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('quick-name')), 'cement');

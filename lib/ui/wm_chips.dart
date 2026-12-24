@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// A filter chip with a count. My Work (Today · Upcoming · Waiting · Done) and
-/// Requests (All · Drafts · Pending sync · Needs attention) both use it, so the
-/// two tabs cannot drift apart (redesign Phase 3 spec §7).
+/// A filter chip with a count: Requests (All · Drafts · Pending sync · Needs
+/// attention; redesign Phase 3 spec §7).
 class WmCountChip extends StatelessWidget {
   const WmCountChip({super.key, required this.label, required this.count, required this.selected, required this.onTap});
 
@@ -52,8 +51,7 @@ class WmCountChip extends StatelessWidget {
       );
 }
 
-/// A white rounded button with a green icon and label (Meeting notes, My
-/// proposals, Find previous item). [busy] shows a spinner and ignores taps.
+/// A white rounded button with a green icon and label (Find previous item). [busy] shows a spinner and ignores taps.
 class WmPillButton extends StatelessWidget {
   const WmPillButton({super.key, required this.icon, required this.label, required this.onTap, this.busy = false});
 

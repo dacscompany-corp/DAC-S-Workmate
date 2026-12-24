@@ -1,201 +1,220 @@
 import 'package:flutter/material.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/wm_look.dart';
 import '../domain/wp_progress.dart';
 import '../domain/wp_rules.dart';
+import '../domain/wp_task.dart';
 import 'progress_widgets.dart';
 import 'task_sheet.dart';
 import 'workplan_copy.dart';
 import 'workplan_widgets.dart';
 
-/// The reports a swipe reveals for this person (Phase 2 spec §6).
-List<TaskForm> swipeForms(WpEntry e) {
+/// A button on a My Work card.
+enum CardAction { read, check, start, progress, problem, finished }
+
+/// The buttons a card shows: only for a task of today, and only what this
+/// person may do now (Design 1). Everything else is one tap away, in the task.
+List<CardAction> cardActions(WpEntry e, String today) {
+  if (groupOf(e, today) != WpGroup.today) return const [];
+  if (e.toRead) return const [CardAction.read];
+  if (e.toCheck) return const [CardAction.check];
   final a = actionsFor(e);
-  return [if (a.progress) TaskForm.progress, if (a.problem) TaskForm.problem];
+  final canStart = a.start && a.startLock == null;
+  return [
+    if (canStart) CardAction.start,
+    if (a.progress && !canStart) CardAction.progress,
+    if (a.problem) CardAction.problem,
+    if (a.done && a.doneLock == null) CardAction.finished,
+  ];
 }
 
-bool canSwipe(WpEntry e) => swipeForms(e).isNotEmpty;
-
-/// Let go past this (logical px to the left) and the buttons stay open.
-const _snapOpen = 64.0;
-
-/// One My Work card (spec §4.6 and §6): the task, its 4-part bar and Next
-/// line. Swiping left reveals the reports this person may make; a button only
-/// opens that form — nothing is ever sent from here. The screen decides which
-/// card is open, one at a time.
-class TaskCard extends StatefulWidget {
-  const TaskCard({
-    super.key,
-    required this.entry,
-    required this.today,
-    required this.open,
-    required this.onOpenChanged,
-    required this.onTap,
-    required this.onReport,
-  });
+/// One My Work card: the task, where and when, its four steps, what happens
+/// next, and its buttons. A tap opens the task; Progress, Problem and Finished
+/// open that form — nothing is ever sent from here.
+class TaskCard extends StatelessWidget {
+  const TaskCard({super.key, required this.entry, required this.today, required this.onOpen, required this.onReport});
 
   final WpEntry entry;
 
-  /// Manila's calendar date ("2026-10-14"), for "Late".
+  /// Manila's calendar date ("2026-10-14").
   final String today;
-
-  /// This card's buttons are showing.
-  final bool open;
-  final ValueChanged<bool> onOpenChanged;
-  final VoidCallback onTap;
-
-  /// A revealed button was tapped: open the task on that form.
+  final VoidCallback onOpen;
   final ValueChanged<TaskForm> onReport;
 
   @override
-  State<TaskCard> createState() => _TaskCardState();
-}
-
-class _TaskCardState extends State<TaskCard> {
-  /// The finger's offset while dragging; null when not dragging.
-  double? _drag;
-
-  List<TaskForm> get _forms => swipeForms(widget.entry);
-  double get _max => _forms.isEmpty ? 0 : 6.0 + _forms.length * 76;
-  double get _offset => _drag ?? (widget.open ? -_max : 0);
-
-  void _update(DragUpdateDetails d) => setState(() => _drag = (_offset + d.delta.dx).clamp(-_max, 0).toDouble());
-
-  void _end(DragEndDetails d) {
-    final drag = _drag;
-    if (drag == null) return;
-    setState(() => _drag = null);
-    final open = drag < -_snapOpen;
-    if (open != widget.open) widget.onOpenChanged(open);
-  }
-
-  @override
-  void didUpdateWidget(TaskCard old) {
-    super.didUpdateWidget(old);
-    // The task can no longer be swiped (e.g. approved mid-drag): its drag
-    // handlers are gone, so the drag can never end — drop it.
-    if (_drag != null && swipeForms(widget.entry).isEmpty) _drag = null;
-  }
-
-  void _tap() {
-    if (widget.open) {
-      widget.onOpenChanged(false);
-      return;
-    }
-    widget.onTap();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final e = widget.entry;
+    final e = entry;
     final t = e.task;
-    final p = progressOf(e);
-    final late = isLate(e, widget.today);
-    final forms = _forms;
+    final late = isLate(e, today);
+    final actions = cardActions(e, today);
+    final onPhone = e.shownPending.isNotEmpty;
+    final told = actions.any((a) => a != CardAction.problem && a != CardAction.finished);
+    final pill = _pill(e);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(children: [
-          if (forms.isNotEmpty)
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    for (var i = 0; i < forms.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      _SwipeButton(
-                        form: forms[i],
-                        taskId: t.id,
-                        onTap: () {
-                          widget.onOpenChanged(false);
-                          widget.onReport(forms[i]);
-                        },
-                      ),
-                    ],
-                  ]),
-                ),
-              ),
-            ),
-          AnimatedContainer(
-            duration: _drag == null ? const Duration(milliseconds: 220) : Duration.zero,
-            curve: const Cubic(0.2, 0.8, 0.2, 1),
-            transform: Matrix4.translationValues(_offset, 0, 0),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragUpdate: forms.isEmpty ? null : _update,
-              onHorizontalDragEnd: forms.isEmpty ? null : _end,
-              child: Material(
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: (e.toRead || e.toCheck) ? WmColors.danger : WmColors.border),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: _tap,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(child: Text(t.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.25))),
-                        const SizedBox(width: 8),
-                        TaskPill(e),
-                      ]),
-                      const SizedBox(height: 4),
-                      Text(t.where, style: const TextStyle(color: WmColors.textMuted, fontSize: 13)),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${plannedLabel(t)} · ${roleLabel(t.myRole)}${late ? ' · Late' : ''}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: late ? WmColors.danger : WmColors.textSecondary,
-                          fontWeight: late ? FontWeight.w700 : FontWeight.w400,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TaskProgressBar(progress: p),
-                      const SizedBox(height: 7),
-                      Text(p.next, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: nextToneColor(p.tone))),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
+      padding: const EdgeInsets.only(bottom: 14),
+      child: WmCard(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        onTap: onOpen,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text(t.title, style: WmLook.cardTitle)),
+            if (pill != null) ...[const SizedBox(width: 10), pill],
+          ]),
+          const SizedBox(height: 8),
+          _Line(icon: Icons.place_outlined, text: t.where),
+          const SizedBox(height: 6),
+          _Line(
+            icon: Icons.calendar_month_outlined,
+            text: [plannedLabel(t), if (t.myRole != WpRole.responsible) roleLabel(t.myRole), if (late) 'Late'].join(' · '),
+            alarm: late,
           ),
+          if (!e.toRead) ...[const SizedBox(height: 14), TaskProgressBar(progress: progressOf(e))],
+          if (onPhone || !told) ...[
+            const SizedBox(height: 14),
+            NextLine(key: const Key('next-line'), progress: progressOf(e, today: today), onPhone: onPhone),
+          ],
+          if (actions.isNotEmpty) ...[const SizedBox(height: 14), _Buttons(taskId: t.id, actions: actions, onTap: _tap)],
         ]),
       ),
     );
   }
+
+  void _tap(CardAction a) => switch (a) {
+        CardAction.read || CardAction.check || CardAction.start => onOpen(),
+        CardAction.progress => onReport(TaskForm.progress),
+        CardAction.problem => onReport(TaskForm.problem),
+        CardAction.finished => onReport(TaskForm.done),
+      };
+
+  /// Only for what needs the eye: the steps and the line under them say the rest.
+  static Widget? _pill(WpEntry e) {
+    final (text, bg, ink) = switch (e) {
+      _ when e.failedOps.isNotEmpty => ('Not accepted', WmColors.dangerTint, WmColors.danger),
+      _ when e.toRead => (e.task.changedSinceRead ? 'Changed' : 'New', WmColors.dangerTint, WmColors.danger),
+      _ when e.toCheck => ('To check', WmColors.dangerTint, WmColors.danger),
+      _ when e.task.sentBack && e.effectiveStatus == WpStatus.inProgress => ('Sent back', WmColors.brownTint, WmColors.brownDeep),
+      _ => (null, null, null),
+    };
+    if (text == null) return null;
+    return Container(
+      key: const Key('card-pill'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(text, style: WmLook.small.copyWith(height: 1.2, fontWeight: FontWeight.w700, color: ink)),
+    );
+  }
 }
 
-class _SwipeButton extends StatelessWidget {
-  const _SwipeButton({required this.form, required this.taskId, required this.onTap});
-
-  final TaskForm form;
-  final String taskId;
-  final VoidCallback onTap;
+/// Where, or when: a small picture and one line of text.
+class _Line extends StatelessWidget {
+  const _Line({required this.icon, required this.text, this.alarm = false});
+  final IconData icon;
+  final String text;
+  final bool alarm;
 
   @override
   Widget build(BuildContext context) {
-    final progress = form == TaskForm.progress;
-    return SizedBox(
-      width: 70,
+    final ink = alarm ? WmColors.danger : WmColors.textSoft;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, size: 20, color: ink),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(text, style: WmLook.small.copyWith(fontSize: 16, color: ink, fontWeight: alarm ? FontWeight.w700 : FontWeight.w400)),
+      ),
+    ]);
+  }
+}
+
+/// The task's one main button full width; the reports as big tiles side by
+/// side, or, when Problem is the only one, as a quieter full-width button.
+class _Buttons extends StatelessWidget {
+  const _Buttons({required this.taskId, required this.actions, required this.onTap});
+
+  final String taskId;
+  final List<CardAction> actions;
+  final ValueChanged<CardAction> onTap;
+
+  static const _mains = {CardAction.read, CardAction.check, CardAction.start};
+
+  static (String, IconData) _face(CardAction a) => switch (a) {
+        CardAction.read => ('Read the task', Icons.menu_book_outlined),
+        CardAction.check => ('Check the work', Icons.fact_check_outlined),
+        CardAction.start => ('Start the task', Icons.play_arrow),
+        CardAction.progress => ('Progress', Icons.photo_camera_outlined),
+        CardAction.problem => ('Problem', Icons.warning_amber),
+        CardAction.finished => ('Finished', Icons.check),
+      };
+
+  static (Color, Color) _colors(CardAction a) => switch (a) {
+        CardAction.problem => (WmColors.dangerTint, WmColors.danger),
+        CardAction.progress => (WmColors.greenTint, WmColors.green),
+        _ => (WmColors.green, Colors.white),
+      };
+
+  static final _tileName = WmLook.small.copyWith(fontSize: 16, height: 1.1, fontWeight: FontWeight.w700);
+
+  Key _key(CardAction a) => Key('card-${a.name}-$taskId');
+
+  @override
+  Widget build(BuildContext context) {
+    final mains = actions.where(_mains.contains).toList();
+    final tiles = actions.where((a) => !_mains.contains(a)).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final a in mains) _wide(a, 62, 19),
+      if (mains.isNotEmpty && tiles.isNotEmpty) const SizedBox(height: 8),
+      if (tiles.length == 1)
+        _wide(tiles.single, 50, 17)
+      else if (tiles.isNotEmpty)
+        WmNameColumns(
+          names: [for (final a in tiles) _face(a).$1],
+          style: _tileName,
+          gap: 8,
+          inset: 4,
+          builder: (i) => _tile(tiles[i]),
+        ),
+    ]);
+  }
+
+  Widget _wide(CardAction a, double height, double letters) {
+    final (text, icon) = _face(a);
+    final (bg, ink) = _colors(a);
+    return FilledButton.icon(
+      key: _key(a),
+      onPressed: () => onTap(a),
+      style: FilledButton.styleFrom(
+        backgroundColor: bg,
+        foregroundColor: ink,
+        minimumSize: Size.fromHeight(height),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: TextStyle(fontFamily: 'Barlow', fontSize: letters, fontWeight: FontWeight.w800),
+      ),
+      icon: Icon(icon, size: 26),
+      label: Text(text),
+    );
+  }
+
+  Widget _tile(CardAction a) {
+    final (text, icon) = _face(a);
+    final (bg, ink) = _colors(a);
+    return Semantics(
+      button: true,
       child: Material(
-        key: Key(progress ? 'swipe-progress-$taskId' : 'swipe-problem-$taskId'),
-        color: progress ? WmColors.greenTint : WmColors.dangerTint,
-        borderRadius: BorderRadius.circular(12),
+        key: _key(a),
+        color: bg,
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(progress ? Icons.edit_note : Icons.report_outlined, size: 22, color: progress ? WmColors.green : WmColors.danger),
-            const SizedBox(height: 4),
-            Text(progress ? 'Progress' : 'Problem',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: progress ? WmColors.green : WmColors.danger)),
-          ]),
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => onTap(a),
+          child: Container(
+            height: 78,
+            alignment: Alignment.center,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 28, color: ink),
+              const SizedBox(height: 5),
+              Text(text, maxLines: 1, style: _tileName.copyWith(color: ink)),
+            ]),
+          ),
         ),
       ),
     );

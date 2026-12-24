@@ -52,9 +52,12 @@ class WeekCard extends StatelessWidget {
             ]),
             const SizedBox(height: 16),
           ],
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final (i, d) in v.days.indexed) Expanded(child: _Day(name: _fullNames[i], label: d.label, dot: d.dot, isToday: d.isToday)),
-          ]),
+          WmNameColumns(
+            names: [for (final d in v.days) d.label],
+            style: _Day.bold,
+            inset: 3,
+            builder: (i) => _Day(name: _fullNames[i], label: v.days[i].label, dot: v.days[i].dot, isToday: v.days[i].isToday),
+          ),
           if (v.note case final note?) ...[
             const SizedBox(height: 14),
             Text(note, style: WmLook.small.copyWith(color: WmColors.brownDeep)),
@@ -67,6 +70,8 @@ class WeekCard extends StatelessWidget {
 
 class _Day extends StatelessWidget {
   const _Day({required this.name, required this.label, required this.dot, required this.isToday});
+  static final bold = WmLook.small.copyWith(height: 1.1, fontWeight: FontWeight.w800);
+
   final String name;
   final String label;
   final WeekDot dot;
@@ -98,20 +103,7 @@ class _Day extends StatelessWidget {
           child: icon == null ? null : Icon(icon, size: 20, color: ink),
         ),
         const SizedBox(height: 6),
-        // Six names share the row: a big one shrinks before it touches the next.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(label,
-                maxLines: 1,
-                style: WmLook.small.copyWith(
-                  height: 1.1,
-                  fontWeight: isToday ? FontWeight.w800 : FontWeight.w600,
-                  color: isToday ? WmColors.green : WmColors.textSoft,
-                )),
-          ),
-        ),
+        Text(label, maxLines: 1, style: isToday ? bold.copyWith(color: WmColors.green) : bold.copyWith(fontWeight: FontWeight.w600)),
       ]),
     );
   }

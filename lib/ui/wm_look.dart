@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -114,5 +116,53 @@ class WmSectionTitle extends StatelessWidget {
           Expanded(child: Text(text, style: WmLook.sectionTitle)),
           if (trailing != null) ...[const SizedBox(width: 12), trailing!],
         ]),
+      );
+}
+
+/// How far letters may grow so that the longest of [names] still fits [width]
+/// on one line. Draw [style] as wide as the names ever get (their bold form).
+double lettersThatFit(Iterable<String> names, TextStyle style, double width) {
+  var widest = 0.0;
+  for (final n in names) {
+    final p = TextPainter(text: TextSpan(text: n, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+    widest = math.max(widest, p.width);
+    p.dispose();
+  }
+  return widest == 0 ? 1 : width / widest;
+}
+
+/// Equal columns side by side, each holding one of [names] on one line. With
+/// big letters they grow together, only as far as the longest name fits: none
+/// is cut, and none is smaller than its neighbour.
+class WmNameColumns extends StatelessWidget {
+  const WmNameColumns({super.key, required this.names, required this.style, required this.builder, this.gap = 0, this.inset = 0});
+
+  final List<String> names;
+
+  /// The names' boldest look, to measure with.
+  final TextStyle style;
+  final Widget Function(int index) builder;
+
+  /// Between two columns.
+  final double gap;
+
+  /// Kept free at each side of a name, inside its column.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) {
+          final width = (box.maxWidth - gap * (names.length - 1)) / names.length - 2 * inset;
+          return MediaQuery.withClampedTextScaling(
+            // A hair under, so rounding never makes a name wrap.
+            maxScaleFactor: lettersThatFit(names, DefaultTextStyle.of(context).style.merge(style), width) * .99,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (var i = 0; i < names.length; i++) ...[
+                if (i > 0) SizedBox(width: gap),
+                Expanded(child: builder(i)),
+              ],
+            ]),
+          );
+        },
       );
 }

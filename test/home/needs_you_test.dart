@@ -66,7 +66,7 @@ void main() {
 
   test('reported work a leader can check: Check', () {
     final n = needsYou(work: [entry(taskDoc(id: 't3', title: 'Tiles', status: 'reported_done', canCheck: true, ackVersion: 1))]);
-    expect(shape(n), [(NeedsKind.check, 'Tiles', 'Reported done · check the work', 'Check', 't3')]);
+    expect(shape(n), [(NeedsKind.check, 'Tiles', 'Finished · check the work', 'Check', 't3')]);
   });
 
   test('a refused My Work action, on a listed task or not: See', () {

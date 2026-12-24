@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'wm_look.dart';
 
 /// The bottom bar (redesign spec §7.1): Flutter's NavigationBar, themed in
 /// workMateTheme(), with a thin line on top. Both shells use it.
@@ -30,13 +31,8 @@ class WmNavBar extends StatelessWidget {
   /// How much the names may grow in a tab [width] wide, never under 1.
   double _roomFor(BuildContext context, double width) {
     final style = Theme.of(context).navigationBarTheme.labelTextStyle?.resolve({WidgetState.selected});
-    var widest = 0.0;
-    for (final d in destinations.whereType<NavigationDestination>()) {
-      final p = TextPainter(text: TextSpan(text: d.label, style: style), textDirection: TextDirection.ltr)..layout();
-      widest = math.max(widest, p.width);
-      p.dispose();
-    }
-    return widest == 0 ? 1 : math.max(1, (width - 4) / widest);
+    if (style == null) return 1;
+    return math.max(1, lettersThatFit([for (final d in destinations.whereType<NavigationDestination>()) d.label], style, width - 4));
   }
 }
 

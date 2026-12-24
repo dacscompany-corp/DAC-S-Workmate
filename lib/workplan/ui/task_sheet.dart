@@ -35,7 +35,7 @@ class TaskSheet extends StatefulWidget {
   /// Opens Requests (a materials problem's shortcut); null hides it.
   final VoidCallback? onMakeRequest;
 
-  /// Open straight on this form (a swipe button).
+  /// Open straight on this form (a button on the card).
   final TaskForm? initialForm;
 
   @override
@@ -127,9 +127,9 @@ class _TaskSheetState extends State<TaskSheet> {
             services: widget.services,
             taskTitle: t.title,
             draft: _draft(f),
-            title: 'Report done',
+            title: 'Finished',
             label: 'Anything the office should know? (optional)',
-            submitLabel: 'Report done',
+            submitLabel: 'Send to the office',
             explain: 'The office checks the work before it counts as completed.',
             onLeave: () => _show(null),
             onSubmit: (r) => _sendNote(f, t, r),
@@ -274,7 +274,7 @@ class _TaskSheetState extends State<TaskSheet> {
       }
     } else if (a.done) {
       final lock = a.doneLock;
-      main = WmSheetButton(key: const Key('done'), label: 'REPORT DONE', icon: Icons.task_alt, onPressed: lock == null ? () => _show(TaskForm.done) : null);
+      main = WmSheetButton(key: const Key('done'), label: 'FINISHED', icon: Icons.task_alt, onPressed: lock == null ? () => _show(TaskForm.done) : null);
       if (lock != null) {
         note = lockText(lock);
         warn = true;
@@ -285,7 +285,7 @@ class _TaskSheetState extends State<TaskSheet> {
     if (note == null && (s == WpStatus.reportedDone || s == WpStatus.leaderChecked)) {
       note = 'The office checks the work before it counts as completed.';
     }
-    if (note == null && s == WpStatus.completed) note = 'Completed.';
+    if (note == null && s == WpStatus.completed) note = 'Approved by the office.';
     final second = <Widget>[
       if (a.progress)
         _SecondButton(key: const Key('progress'), label: 'Report progress', icon: Icons.edit_note, danger: false, onTap: () => _show(TaskForm.progress)),
@@ -346,7 +346,7 @@ String _eventText(WpEvent h) {
     'progress' => 'Progress',
     'blocker_reported' => 'Problem reported',
     'blocker_cleared' => 'Problem cleared by the office',
-    'reported_done' => 'Reported done',
+    'reported_done' => 'Finished',
     'leader_checked' => 'Checked by the leader',
     'approved' => 'Approved by the office',
     'sent_back' => 'Sent back by the office',

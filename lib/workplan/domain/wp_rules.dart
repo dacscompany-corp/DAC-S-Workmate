@@ -47,11 +47,11 @@ class WpEntry {
   }
 
   /// Blocked as last read, or a problem reported from this phone that the
-  /// office has not cleared yet (spec §14: a new problem locks Report done).
+  /// office has not cleared yet (spec §14: a new problem locks Finished).
   bool get blocked => task.blocked || pending(WpOpKind.blocker);
 }
 
-/// Why Start work / Report done is locked, or null when it is not.
+/// Why Start work / Finished is locked, or null when it is not.
 enum WpLock { blocked, mustRead }
 
 /// What the worker can do now.

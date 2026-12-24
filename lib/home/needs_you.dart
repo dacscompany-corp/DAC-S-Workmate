@@ -81,7 +81,7 @@ NeedsYou needsYou({
   }
   for (final e in tasks) {
     if (!e.toCheck) continue;
-    rows.add(NeedsRow(kind: NeedsKind.check, title: e.task.title, line: 'Reported done · check the work', action: 'Check', target: e.task.id));
+    rows.add(NeedsRow(kind: NeedsKind.check, title: e.task.title, line: 'Finished · check the work', action: 'Check', target: e.task.id));
   }
   if (work != null) {
     for (final o in [for (final e in tasks) ...e.shownFailures, ...visibleFailures(workOtherFailed)]) {

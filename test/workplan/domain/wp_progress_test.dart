@@ -12,7 +12,7 @@ WpOp waiting(WpOpKind kind) =>
 
 void main() {
   test('the four steps, in order', () {
-    expect(wpStepLabels, ['Read', 'Started', 'Reported done', 'Approved']);
+    expect(wpStepLabels, ['Read', 'Started', 'Finished', 'Approved']);
   });
 
   test('a new task: nothing reached; read it first', () {
@@ -35,21 +35,22 @@ void main() {
     ]);
   });
 
-  test('in progress: report done', () {
+  test('in progress: tap Finished', () {
     final p = progressOf(entry(taskDoc(ackVersion: 1, status: 'in_progress')));
     expect([p.reached, p.next], [
       [true, true, false, false],
-      'Next: report done',
+      'Next: tap Finished when the work is done',
     ]);
   });
 
-  test('reported done: the office checks it next', () {
+  test('finished: the office checks it next', () {
     final p = progressOf(entry(taskDoc(ackVersion: 1, status: 'reported_done')));
-    expect([p.reached, p.current, p.leaderChecked, p.next], [
+    expect([p.reached, p.current, p.leaderChecked, p.next, p.tone], [
       [true, true, true, false],
       3,
       false,
-      'Reported · the office checks it next',
+      'Finished. The office checks it next.',
+      NextTone.brown,
     ]);
   });
 
@@ -58,17 +59,17 @@ void main() {
     expect([p.reached, p.leaderChecked, p.next], [
       [true, true, true, false],
       true,
-      'Reported · the office checks it next',
+      'Finished. The office checks it next.',
     ]);
   });
 
-  test('approved by the office: all four, Completed, green', () {
+  test('approved by the office: all four steps, green', () {
     final p = progressOf(entry(taskDoc(ackVersion: 1, status: 'completed')));
     expect([p.reached, p.current, p.count, p.next, p.tone], [
       [true, true, true, true],
       null,
       4,
-      'Completed',
+      'Approved by the office',
       NextTone.green,
     ]);
   });
@@ -86,13 +87,19 @@ void main() {
     final p = progressOf(entry(taskDoc(ackVersion: 1, status: 'in_progress', sentBack: true)));
     expect([p.reached, p.next], [
       [true, true, false, false],
-      'Next: report done',
+      'Next: tap Finished when the work is done',
     ]);
   });
 
   test('blocked: waiting for the office', () {
     final p = progressOf(entry(taskDoc(ackVersion: 1, blocked: true)));
-    expect([p.next, p.tone], ['Waiting for the office to clear a problem', NextTone.brown]);
+    expect([p.next, p.tone], ['Waiting. The office is on it.', NextTone.brown]);
+  });
+
+  test('a later task: nothing to do yet', () {
+    final e = entry(taskDoc(ackVersion: 1, start: '2026-10-20', end: '2026-10-21'));
+    expect([progressOf(e, today: '2026-10-14').next, progressOf(e, today: '2026-10-14').tone], ['Nothing to do yet', NextTone.green]);
+    expect(progressOf(e, today: '2026-10-20').next, 'Next: start work');
   });
 
   test('a leader with reported work to check', () {
