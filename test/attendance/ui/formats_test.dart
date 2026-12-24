@@ -19,13 +19,15 @@ void main() {
   });
 
   test('a history heading reads the calendar date as it is', () {
-    expect(dayHeading(DateTime.utc(2026, 8, 26)), 'Wednesday, 26 Aug');
+    expect(longDay(DateTime.utc(2026, 8, 26)), 'Wednesday, 26 August');
+    expect(shortWeekday(DateTime.utc(2026, 8, 26)), 'Wed');
+    expect(monthName(DateTime.utc(2026, 8, 1)), 'August');
   });
 
-  test('"1 days worked" never appears', () {
-    expect(daysWorked(1), '1 day worked');
-    expect(daysWorked(0), '0 days worked');
-    expect(daysWorked(3), '3 days worked');
+  test('a list of words reads as a person says it', () {
+    expect(listWords(['6']), '6');
+    expect(listWords(['6', '9']), '6 and 9');
+    expect(listWords(['6', '9', '12']), '6, 9 and 12');
   });
 
   test('pesos shows centavos only when they are real', () {

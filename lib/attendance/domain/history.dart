@@ -39,6 +39,21 @@ List<HistoryDay> historyDays(DateRange range, List<AttendanceRecord> records) {
   return days;
 }
 
+/// The past working days with no record, oldest first (Design 1, D4). Nothing
+/// is called missing unless the server said so, nor on a Sunday, today, or
+/// before the first record in [days] — a new worker did not miss those.
+///
+/// Known limit: a day the office closed (a holiday) is not known here, so it is
+/// listed too. That is why the screen asks and does not accuse.
+List<DateTime> missingDays({required List<HistoryDay> days, required DateTime today, required bool fromServer}) {
+  if (!fromServer) return const [];
+  final oldestFirst = [...days]..sort((a, b) => a.date.compareTo(b.date));
+  return [
+    for (final d in oldestFirst.skipWhile((d) => d.record == null))
+      if (d.record == null && d.date.isBefore(today) && d.date.weekday != DateTime.sunday) d.date,
+  ];
+}
+
 class HistorySummary {
   const HistorySummary({required this.daysWorked, required this.totalMinutes});
   final int daysWorked;

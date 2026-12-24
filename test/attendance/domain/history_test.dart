@@ -59,4 +59,35 @@ void main() {
     expect(cells[3].future, isTrue);
     expect(cells[1].worked, isFalse);
   });
+
+  group('missingDays', () {
+    // October 2026: the 4th, 11th and 18th are Sundays.
+    final thursday = DateTime.utc(2026, 10, 15);
+    List<HistoryDay> month(List<int> worked, {DateTime? today}) => historyDays(
+          historyRange(HistorySpan.month, today ?? thursday),
+          [for (final d in worked) rec('r$d', '2026-10-${d.toString().padLeft(2, '0')}', AttendanceStatus.complete)],
+        );
+    List<int> missing(List<HistoryDay> days, {DateTime? today, bool fromServer = true}) =>
+        [for (final d in missingDays(days: days, today: today ?? thursday, fromServer: fromServer)) d.day];
+
+    test('a missed Tuesday between two worked days', () {
+      expect(missing(month([5, 7, 8, 9, 10, 12, 13, 14])), [6]);
+    });
+
+    test('oldest first; never a Sunday, today, or a day before the first record', () {
+      expect(missing(month([8, 10, 13])), [9, 12, 14], reason: '1 to 7 come before the first record, 11 is a Sunday, 15 is today');
+    });
+
+    test('a worked today does not count as the only record of a new worker', () {
+      expect(missing(month([15])), isEmpty);
+    });
+
+    test('no record at all this month: nothing to say', () {
+      expect(missing(month([])), isEmpty);
+    });
+
+    test('without the server the phone cannot tell a missed day', () {
+      expect(missing(month([5, 7]), fromServer: false), isEmpty);
+    });
+  });
 }

@@ -38,17 +38,20 @@ String dayMonth(DateTime instant) {
   return '${t.day} ${_monthsShort[t.month - 1]}';
 }
 
-/// "Wednesday, 26 Aug" for a CALENDAR date (a UTC midnight, as History uses) —
-/// read as it is, not shifted.
-String dayHeading(DateTime calendarDate) =>
-    '${_weekdays[calendarDate.weekday - 1]}, ${calendarDate.day} ${_monthsShort[calendarDate.month - 1]}';
-
-/// "Wednesday, 26 August" for a CALENDAR date.
+/// "Wednesday, 26 August" for a CALENDAR date (a UTC midnight, as History uses)
+/// — read as it is, not shifted.
 String longDay(DateTime calendarDate) =>
     '${_weekdays[calendarDate.weekday - 1]}, ${calendarDate.day} ${_monthsLong[calendarDate.month - 1]}';
 
-/// "1 day worked" / "3 days worked".
-String daysWorked(int n) => n == 1 ? '1 day worked' : '$n days worked';
+/// "Wed" for a CALENDAR date.
+String shortWeekday(DateTime calendarDate) => _weekdays[calendarDate.weekday - 1].substring(0, 3);
+
+/// "August" for a CALENDAR date.
+String monthName(DateTime calendarDate) => _monthsLong[calendarDate.month - 1];
+
+/// "6", "6 and 9", "6, 9 and 12".
+String listWords(List<String> words) =>
+    words.length < 2 ? words.join() : '${words.take(words.length - 1).join(', ')} and ${words.last}';
 
 /// "₱500", and "₱500.50" only when the centavos are real.
 String pesos(double amount) => amount % 1 == 0 ? '₱${amount.toInt()}' : '₱${amount.toStringAsFixed(2)}';

@@ -20,6 +20,8 @@ class HistoryController extends ChangeNotifier {
   List<HistoryDay> _days = const [];
   HistorySummary _summary = const HistorySummary(daysWorked: 0, totalMinutes: 0);
   AttendanceFailure? _failure;
+  bool _fromServer = false;
+  List<DateTime> _missing = const [];
   int _generation = 0;
   bool _disposed = false;
 
@@ -28,6 +30,15 @@ class HistoryController extends ChangeNotifier {
   List<HistoryDay> get days => _days;
   HistorySummary get summary => _summary;
   AttendanceFailure? get failure => _failure;
+
+  /// The days came from the office, not from this phone's own copy.
+  bool get fromServer => _fromServer;
+
+  /// Past working days without a record (see [missingDays]), oldest first.
+  List<DateTime> get missing => _missing;
+
+  /// Manila's calendar date.
+  DateTime get today => manilaDate(_now());
 
   Future<void> setSpan(HistorySpan span) async {
     if (span == _span) return;
@@ -44,17 +55,20 @@ class HistoryController extends ChangeNotifier {
     _loading = true;
     _failure = null;
     _notify();
-    final range = historyRange(span, manilaDate(_now()));
+    final range = historyRange(span, today);
     try {
-      final records = await _attendance.history(isoDate(range.start), isoDate(range.end));
+      final answer = await _attendance.history(isoDate(range.start), isoDate(range.end));
       if (generation != _generation) return;
       // The days come from the RANGE, not the records: a day with no record
       // has to appear as a gap.
-      _days = historyDays(range, records);
+      _days = historyDays(range, answer.records);
+      _fromServer = answer.fromServer;
+      _missing = missingDays(days: _days, today: range.end, fromServer: answer.fromServer);
       _summary = historySummary(_days);
     } catch (e) {
       if (generation != _generation) return;
       _days = const [];
+      _missing = const [];
       _failure = AttendanceFailure.of(e);
     }
     _loading = false;

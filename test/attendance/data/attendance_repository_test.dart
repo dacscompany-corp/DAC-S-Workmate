@@ -221,9 +221,13 @@ void main() {
 
   test('history is mirrored when fetched and served offline', () async {
     remote.historyRows = [AttendanceRecord(id: 'h', workDate: '2026-08-18', status: AttendanceStatus.complete, totalMinutes: 500)];
-    expect((await repo.history('2026-08-17', '2026-08-19')).single.id, 'h');
+    final online = await repo.history('2026-08-17', '2026-08-19');
+    expect(online.records.single.id, 'h');
+    expect(online.fromServer, isTrue);
     remote.historyError = const SocketException('down');
-    expect((await repo.history('2026-08-17', '2026-08-19')).single.totalMinutes, 500);
+    final offline = await repo.history('2026-08-17', '2026-08-19');
+    expect(offline.records.single.totalMinutes, 500);
+    expect(offline.fromServer, isFalse, reason: 'the phone holds only some days: a gap here is not a missed day');
   });
 
   Future<void> queueInAndOut() async {
@@ -243,7 +247,7 @@ void main() {
   test('history: a day with a queued Time Out keeps the phone row', () async {
     await queueInAndOut();
     remote.historyRows = [AttendanceRecord(id: 's1', workDate: '2026-08-19', status: AttendanceStatus.working)];
-    final list = await repo.history('2026-08-17', '2026-08-19');
+    final list = (await repo.history('2026-08-17', '2026-08-19')).records;
     expect(list.single.status, AttendanceStatus.complete);
     expect(list.single.pending, isTrue);
     expect((await db.recordFor('w1', '2026-08-19'))!.status, AttendanceStatus.complete);
@@ -252,7 +256,7 @@ void main() {
   test('history: a queue-only day in range appears in the online result', () async {
     await queueInAndOut();
     remote.historyRows = [AttendanceRecord(id: 'h', workDate: '2026-08-18', status: AttendanceStatus.complete, totalMinutes: 500)];
-    final list = await repo.history('2026-08-17', '2026-08-19');
+    final list = (await repo.history('2026-08-17', '2026-08-19')).records;
     expect(list.map((r) => r.workDate), ['2026-08-19', '2026-08-18']);
     expect(list.first.pending, isTrue);
   });

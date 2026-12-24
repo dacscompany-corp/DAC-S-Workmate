@@ -107,7 +107,6 @@ WeekDot _dot(WeekDayCell c, RewardCellState? reward) => switch (reward) {
 
 /// "today", "on Friday", "today and Friday", "today, Thursday and Friday".
 String _when(List<RewardCell> left) {
-  final names = [for (final r in left) r.isToday ? 'today' : weekdayName(r.date)];
-  final words = names.length == 1 ? names.single : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+  final words = listWords([for (final r in left) r.isToday ? 'today' : weekdayName(r.date)]);
   return left.first.isToday ? words : 'on $words';
 }

@@ -30,6 +30,9 @@ class FakeAttendance implements AttendanceApi {
   Object? todayError;
 
   List<AttendanceRecord> historyRecords = [];
+
+  /// false: the phone's own copy, as without signal.
+  bool historyFromServer = true;
   Object? historyError;
   Completer<void>? historyGate;
 
@@ -100,12 +103,12 @@ class FakeAttendance implements AttendanceApi {
   }
 
   @override
-  Future<List<AttendanceRecord>> history(String from, String to) async {
+  Future<HistoryAnswer> history(String from, String to) async {
     historyCalls.add((from, to));
     final gate = historyGate;
     if (gate != null) await gate.future;
     if (historyError != null) throw historyError!;
-    return historyRecords;
+    return HistoryAnswer(records: historyRecords, fromServer: historyFromServer);
   }
 
   @override

@@ -66,4 +66,20 @@ void main() {
     expect(c.span, HistorySpan.month);
     expect(c.days.length, 26);
   });
+
+  test('it says where the days came from, and which are missing', () async {
+    attendance.historyRecords = [
+      for (final d in [3, 5]) AttendanceRecord(id: '$d', workDate: '2026-08-0$d', status: AttendanceStatus.complete),
+      for (final d in ['07', '08', '10', '11', '12', '13', '14', '15', '17', '18', '19', '20', '21', '22', '24', '25'])
+        AttendanceRecord(id: d, workDate: '2026-08-$d', status: AttendanceStatus.complete),
+    ];
+    final c = history();
+    await c.setSpan(HistorySpan.month);
+    expect(c.fromServer, isTrue);
+    expect(c.missing, [DateTime.utc(2026, 8, 4), DateTime.utc(2026, 8, 6)]);
+    attendance.historyFromServer = false;
+    await c.refresh();
+    expect(c.fromServer, isFalse);
+    expect(c.missing, isEmpty);
+  });
 }

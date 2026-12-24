@@ -1,6 +1,16 @@
 import '../domain/attendance_record.dart';
 import 'submission_request.dart';
 
+/// The records between two dates, and where they came from. The phone keeps
+/// only some days, so a gap in ITS copy is not a day without work.
+class HistoryAnswer {
+  const HistoryAnswer({required this.records, required this.fromServer});
+
+  /// Newest first.
+  final List<AttendanceRecord> records;
+  final bool fromServer;
+}
+
 /// What the attendance screens need from the engine. An interface so every
 /// controller and screen tests with a fake instead of a database and a server.
 abstract interface class AttendanceApi {
@@ -18,8 +28,8 @@ abstract interface class AttendanceApi {
   /// Time In first, else the server's row. Null when unknown; never throws.
   Future<String?> timeInFolderToday();
 
-  /// Records between two ISO dates, newest first.
-  Future<List<AttendanceRecord>> history(String from, String to);
+  /// Records between two ISO dates.
+  Future<HistoryAnswer> history(String from, String to);
 
   /// This worker's submissions the server refused for good, oldest first.
   Future<List<PendingSubmission>> refusedSubmissions();

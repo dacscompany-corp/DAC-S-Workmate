@@ -66,17 +66,7 @@ class NextLine extends StatelessWidget {
       NextTone.green => progress.current == null ? Icons.check : Icons.calendar_month_outlined,
       NextTone.normal => Icons.info_outline,
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
-      child: Row(children: [
-        Icon(icon, size: 24, color: ink),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(progress.next, style: WmLook.small.copyWith(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
-        ),
-      ]),
-    );
+    return WmNote(icon: icon, bg: bg, ink: ink, child: Text(progress.next, style: const TextStyle(fontWeight: FontWeight.w700)));
   }
 }
 

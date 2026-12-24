@@ -140,7 +140,7 @@ class AttendanceRepository implements AttendanceApi {
   /// History, mirrored as it is fetched; served from the mirror offline. An
   /// empty mirror and an unreachable server are different answers.
   @override
-  Future<List<AttendanceRecord>> history(String from, String to) async {
+  Future<HistoryAnswer> history(String from, String to) async {
     final workerId = currentWorkerId();
     try {
       final records = await remote.history(from, to);
@@ -164,10 +164,10 @@ class AttendanceRepository implements AttendanceApi {
         if (mirror != null) out.add(mirror.copyWith(pending: true));
       }
       out.sort((a, b) => b.workDate.compareTo(a.workDate));
-      return out;
+      return HistoryAnswer(records: out, fromServer: true);
     } catch (_) {
       final cached = await db.recordsBetween(workerId, from, to);
-      if (cached.isNotEmpty) return cached;
+      if (cached.isNotEmpty) return HistoryAnswer(records: cached, fromServer: false);
       rethrow;
     }
   }

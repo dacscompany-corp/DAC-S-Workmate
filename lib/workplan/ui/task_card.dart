@@ -89,20 +89,12 @@ class TaskCard extends StatelessWidget {
 
   /// Only for what needs the eye: the steps and the line under them say the rest.
   static Widget? _pill(WpEntry e) {
-    final (text, bg, ink) = switch (e) {
-      _ when e.failedOps.isNotEmpty => ('Not accepted', WmColors.dangerTint, WmColors.danger),
-      _ when e.toRead => (e.task.changedSinceRead ? 'Changed' : 'New', WmColors.dangerTint, WmColors.danger),
-      _ when e.toCheck => ('To check', WmColors.dangerTint, WmColors.danger),
-      _ when e.task.sentBack && e.effectiveStatus == WpStatus.inProgress => ('Sent back', WmColors.brownTint, WmColors.brownDeep),
-      _ => (null, null, null),
-    };
-    if (text == null) return null;
-    return Container(
-      key: const Key('card-pill'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-      child: Text(text, style: WmLook.small.copyWith(height: 1.2, fontWeight: FontWeight.w700, color: ink)),
-    );
+    const key = Key('card-pill');
+    if (e.failedOps.isNotEmpty) return const WmPill.red('Not accepted', key: key);
+    if (e.toRead) return WmPill.red(e.task.changedSinceRead ? 'Changed' : 'New', key: key);
+    if (e.toCheck) return const WmPill.red('To check', key: key);
+    if (e.task.sentBack && e.effectiveStatus == WpStatus.inProgress) return const WmPill.brown('Sent back', key: key);
+    return null;
   }
 }
 

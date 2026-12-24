@@ -165,8 +165,8 @@ class HomeController extends ChangeNotifier {
     final today = manilaDate(now());
     final range = historyRange(HistorySpan.week, today);
     try {
-      final records = await _attendance.history(isoDate(range.start), isoDate(range.end));
-      _week = weekStrip(records, today);
+      final answer = await _attendance.history(isoDate(range.start), isoDate(range.end));
+      _week = weekStrip(answer.records, today);
       _notify();
     } catch (_) {
       // The strip is a glance; six empty cells until it can be read.

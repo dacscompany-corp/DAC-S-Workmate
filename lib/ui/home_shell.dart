@@ -684,7 +684,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               services: widget.requests!,
             )
           : RequestsScreen(controller: requests!, services: widget.requests!),
-      _Tab.history => HistoryScreen(controller: _history, photoUrl: s.photoUrl),
+      _Tab.history => HistoryScreen(controller: _history, photoUrl: s.photoUrl, markMissing: widget.showReward),
       _Tab.profile => ProfileScreen(
           worker: widget.worker,
           versionName: widget.versionName,

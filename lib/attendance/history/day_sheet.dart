@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../ui/theme.dart';
+import '../../ui/wm_look.dart';
 import '../../ui/wm_sheet.dart';
 import '../domain/attendance_record.dart';
 import '../domain/total_hours.dart';
 import '../ui/formats.dart';
-import '../ui/status_pill.dart';
 import 'history_screen.dart' show PhotoUrl;
 import 'photo_viewer.dart';
 
 /// The pills of one recorded day: "Not sent yet" while it is still on the
-/// phone, then its hours when finished, "Working" while open, or "Not closed"
-/// when an admin closed it without a Time Out.
-List<Widget> dayPills(AttendanceRecord r) => [
-      if (r.pending) const StatusPill.brown('Not sent yet'),
+/// phone, then its hours when finished (unless the sheet says them in words),
+/// "Working" while open, or "Not closed" when an admin closed it without a
+/// Time Out.
+List<Widget> dayPills(AttendanceRecord r, {bool hours = true}) => [
+      if (r.pending) const WmPill.brown('Not sent yet'),
       ...switch (r.status) {
-        AttendanceStatus.working => const [StatusPill.green('Working')],
-        AttendanceStatus.abandoned => const [StatusPill.brown('Not closed')],
-        _ when r.totalMinutes != null => [StatusPill.green(formatMinutes(r.totalMinutes))],
+        AttendanceStatus.working => const [WmPill.green('Working')],
+        AttendanceStatus.abandoned => const [WmPill.brown('Not closed')],
+        _ when hours && r.totalMinutes != null => [WmPill.green(formatMinutes(r.totalMinutes))],
         _ => const <Widget>[],
       },
     ];
@@ -39,9 +40,9 @@ String? dayPlace(AttendanceRecord r) {
 Future<void> showDaySheet(BuildContext context, {required String heading, required AttendanceRecord record, required PhotoUrl photoUrl}) =>
     showWmSheet<void>(context, builder: (_) => DaySheet(heading: heading, record: record, photoUrl: photoUrl));
 
-/// One day as a swipe-down sheet: its pills, then Time In and Time Out side by
-/// side, each with its photo large. The photo links are asked for here, when
-/// the day is opened — never for the whole list.
+/// One day as a swipe-down sheet: its hours, Time In and Time Out side by side,
+/// each with its photo large, the place, then the other photos of the work. The
+/// photo links are asked for here, when the day is opened — never for the list.
 class DaySheet extends StatelessWidget {
   const DaySheet({super.key, required this.heading, required this.record, required this.photoUrl});
 
@@ -51,54 +52,91 @@ class DaySheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pills = dayPills(record);
+    final r = record;
+    final pills = dayPills(r, hours: false);
+    final place = dayPlace(r);
+    final extra = r.timeOutExtraPhotoPaths;
     return WmSheetFrame(
       key: const Key('day-sheet'),
       title: heading,
       children: [
         if (pills.isNotEmpty) ...[Wrap(spacing: 6, runSpacing: 6, children: pills), const SizedBox(height: 12)],
-        // Equal heights, even when one project name wraps or a leg has no place.
-        IntrinsicHeight(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(
-            child: _PhotoCard(
-              keyName: 'day-photo-in',
-              label: 'Time In',
-              time: record.timeInAt,
-              place: record.timeInProjectName,
-              path: record.timeInPhotoPath,
-              heading: heading,
-              photoUrl: photoUrl,
+        if (r.status == AttendanceStatus.complete && r.totalMinutes != null) ...[
+          WmNote(
+            icon: Icons.schedule,
+            bg: WmColors.greenTint,
+            ink: WmColors.greenDeep,
+            child: Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: 'You worked '),
+                TextSpan(text: formatMinutes(r.totalMinutes), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+              style: const TextStyle(fontSize: 18),
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _PhotoCard(
-              keyName: 'day-photo-out',
-              label: 'Time Out',
-              time: record.timeOutAt,
-              place: timeOutPlace(record),
-              path: record.timeOutPhotoPath,
-              heading: heading,
-              photoUrl: photoUrl,
-            ),
-          ),
-        ])),
-        // A WorkMate Time Out's other work photos (0119), under the day.
-        if (record.timeOutExtraPhotoPaths.isNotEmpty) ...[
           const SizedBox(height: 14),
-          const Text('More work photos', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: WmColors.text)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (var i = 0; i < record.timeOutExtraPhotoPaths.length; i++)
-              _WorkPhotoTile(
-                keyName: 'day-work-photo-$i',
-                path: record.timeOutExtraPhotoPaths[i],
-                caption: 'Time Out · work photo ${i + 2}',
-                heading: heading,
-                photoUrl: photoUrl,
-              ),
+        ],
+        WmNameColumns(
+          names: [for (final t in [r.timeInAt, r.timeOutAt]) t == null ? 'Not yet' : clockTime(t)],
+          style: _PhotoCard.clock,
+          gap: 12,
+          inset: 15,
+          builder: (i) => i == 0
+              ? _PhotoCard(
+                  keyName: 'day-photo-in',
+                  label: 'Time In',
+                  icon: Icons.login,
+                  accent: WmColors.green,
+                  time: r.timeInAt,
+                  path: r.timeInPhotoPath,
+                  heading: heading,
+                  photoUrl: photoUrl,
+                )
+              : _PhotoCard(
+                  keyName: 'day-photo-out',
+                  label: 'Time Out',
+                  icon: Icons.logout,
+                  accent: WmColors.brownDeep,
+                  time: r.timeOutAt,
+                  path: r.timeOutPhotoPath,
+                  heading: heading,
+                  photoUrl: photoUrl,
+                ),
+        ),
+        if (place != null) ...[
+          const SizedBox(height: 14),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.place_outlined, size: 22, color: WmColors.textSoft),
+            const SizedBox(width: 6),
+            Expanded(child: Text(place, style: WmLook.body.copyWith(height: 1.3, color: WmColors.textSoft))),
           ]),
+        ],
+        // A WorkMate Time Out takes work photos (0119): the first is on the
+        // Time Out card, the others here.
+        if (extra.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const Text('Photos of your work', style: WmLook.cardTitle),
+          const SizedBox(height: 10),
+          for (var row = 0; row < extra.length; row += 3)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(children: [
+                for (var i = row; i < row + 3; i++) ...[
+                  if (i > row) const SizedBox(width: 10),
+                  Expanded(
+                    child: i < extra.length
+                        ? _WorkPhotoTile(
+                            keyName: 'day-work-photo-$i',
+                            path: extra[i],
+                            caption: 'Time Out · work photo ${i + 2}',
+                            heading: heading,
+                            photoUrl: photoUrl,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ]),
+            ),
         ],
       ],
     );
@@ -130,16 +168,15 @@ class _WorkPhotoTileState extends State<_WorkPhotoTile> {
   late final Future<String?> _url = widget.photoUrl(widget.path);
 
   static const _gap = ColoredBox(
-    color: WmColors.canvas,
-    child: Center(child: Icon(Icons.photo_outlined, size: 22, color: WmColors.textFaint)),
+    color: WmColors.inert,
+    child: Center(child: Icon(Icons.photo_outlined, size: 26, color: WmColors.textMuted)),
   );
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: SizedBox(
-          width: 76,
-          height: 76,
+          height: 104,
           child: FutureBuilder<String?>(
             future: _url,
             builder: (context, snapshot) {
@@ -153,7 +190,7 @@ class _WorkPhotoTileState extends State<_WorkPhotoTile> {
                   Image.network(
                     url,
                     fit: BoxFit.cover,
-                    cacheWidth: 300,
+                    cacheWidth: 400,
                     loadingBuilder: (_, child, progress) => progress == null ? child : _gap,
                     errorBuilder: (_, _, _) => _gap,
                   ),
@@ -178,17 +215,21 @@ class _PhotoCard extends StatefulWidget {
   const _PhotoCard({
     required this.keyName,
     required this.label,
+    required this.icon,
+    required this.accent,
     required this.time,
-    required this.place,
     required this.path,
     required this.heading,
     required this.photoUrl,
   });
 
   final String keyName;
+  static final clock = WmLook.sectionTitle.copyWith(fontSize: 23, fontFeatures: const [FontFeature.tabularFigures()]);
+
   final String label;
+  final IconData icon;
+  final Color accent;
   final DateTime? time;
-  final String? place;
   final String? path;
   final String heading;
   final PhotoUrl photoUrl;
@@ -202,21 +243,19 @@ class _PhotoCardState extends State<_PhotoCard> {
   late final Future<String?> _url = widget.path == null ? Future.value() : widget.photoUrl(widget.path);
 
   static const _gap = ColoredBox(
-    color: WmColors.canvas,
-    child: Center(child: Icon(Icons.photo_outlined, size: 32, color: WmColors.textFaint)),
+    color: WmColors.inert,
+    child: Center(child: Icon(Icons.photo_outlined, size: 36, color: WmColors.textMuted)),
   );
 
   @override
   Widget build(BuildContext context) {
     final t = widget.time;
-    final place = widget.place;
-    return Material(
-      color: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: WmColors.border)),
+    final ink = t != null ? widget.accent : WmColors.textMuted;
+    return WmCard(
+      padding: EdgeInsets.zero,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
-          height: 120,
+          height: 176,
           child: FutureBuilder<String?>(
             future: _url,
             builder: (context, snapshot) {
@@ -254,16 +293,21 @@ class _PhotoCardState extends State<_PhotoCard> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.label, style: TextStyle(fontSize: 12.5, color: t != null ? WmColors.textSecondary : WmColors.textDisabled)),
+            Row(children: [
+              Icon(widget.icon, size: 20, color: ink),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(widget.label, maxLines: 1, style: WmLook.small.copyWith(fontSize: 16, fontWeight: FontWeight.w700, color: ink)),
+              ),
+            ]),
+            const SizedBox(height: 3),
             Text(
-              t != null ? clockTime(t) : 'not yet',
-              style: t != null
-                  ? const TextStyle(fontFamily: 'IBM Plex Mono', fontSize: 16, fontWeight: FontWeight.w700)
-                  : const TextStyle(fontSize: 14, color: WmColors.textDisabled),
+              t != null ? clockTime(t) : 'Not yet',
+              maxLines: 1,
+              style: t != null ? _PhotoCard.clock : _PhotoCard.clock.copyWith(color: WmColors.textMuted),
             ),
-            if (place != null) Text(place, style: const TextStyle(fontSize: 12.5, color: WmColors.textMuted)),
           ]),
         ),
       ]),

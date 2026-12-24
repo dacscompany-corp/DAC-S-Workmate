@@ -36,7 +36,7 @@ class WidgetAwareAttendance implements AttendanceApi {
   Future<String?> timeInFolderToday() => _inner.timeInFolderToday();
 
   @override
-  Future<List<AttendanceRecord>> history(String from, String to) => _inner.history(from, to);
+  Future<HistoryAnswer> history(String from, String to) => _inner.history(from, to);
 
   @override
   Future<List<AttendanceProject>> activeProjects() => _inner.activeProjects();

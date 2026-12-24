@@ -101,6 +101,53 @@ class WmRow extends StatelessWidget {
   }
 }
 
+/// A small rounded word: "New", "Working", "9h 15m".
+class WmPill extends StatelessWidget {
+  const WmPill(this.text, {super.key, required this.bg, required this.ink});
+  const WmPill.green(this.text, {super.key})
+      : bg = WmColors.greenTint,
+        ink = WmColors.green;
+  const WmPill.brown(this.text, {super.key})
+      : bg = WmColors.brownTint,
+        ink = WmColors.brownDeep;
+  const WmPill.red(this.text, {super.key})
+      : bg = WmColors.dangerTint,
+        ink = WmColors.danger;
+
+  final String text;
+  final Color bg;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+        child: Text(text, style: WmLook.small.copyWith(height: 1.2, fontWeight: FontWeight.w700, color: ink)),
+      );
+}
+
+/// A soft box with a picture and a line or two: what happens next, or why
+/// something cannot be shown.
+class WmNote extends StatelessWidget {
+  const WmNote({super.key, required this.icon, required this.bg, required this.ink, required this.child});
+
+  final IconData icon;
+  final Color bg;
+  final Color ink;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          Icon(icon, size: 24, color: ink),
+          const SizedBox(width: 10),
+          Expanded(child: DefaultTextStyle.merge(style: WmLook.small.copyWith(fontSize: 16, color: ink), child: child)),
+        ]),
+      );
+}
+
 /// The name of a part of a page ("Things to do"), with an optional button or
 /// count at its right.
 class WmSectionTitle extends StatelessWidget {
