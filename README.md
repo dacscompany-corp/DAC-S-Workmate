@@ -12,6 +12,13 @@ Design and rules: `Dacs Web/docs/superpowers/specs/2026-09-29-unified-worker-app
 - Release APK: `flutter build apk --release` — ONE universal APK. Never split it per ABI: that rewrites
   versionCode per ABI and the server then refuses those phones.
 
+## The main screens (Design 1, 24 Dec 2026)
+
+Log in, Home, My Work, History and Profile share one look: `lib/ui/wm_look.dart` holds their letter sizes, white card,
+picture tile, row, pill and note box. Change a size there, not on a screen. The drawing is
+`docs/design/main-screens-design-1/`. Every one of them must fit a 360 x 640 phone with letters at 1.3
+(`test/ui/small_phone.dart`, and the `*_small_phone_test.dart` files). Sign up is not in the app yet.
+
 ## Attendance (Stage 0C)
 
 Time In and Time Out live in WorkMate: the four-step flow (project, photo, check, describe), Home and History,

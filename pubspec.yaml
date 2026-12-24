@@ -1,7 +1,7 @@
 name: workmate
 description: "A new Flutter project."
 publish_to: 'none'
-version: 0.25.0+1042
+version: 0.26.0+1043
 
 environment:
   sdk: ^3.10.8
