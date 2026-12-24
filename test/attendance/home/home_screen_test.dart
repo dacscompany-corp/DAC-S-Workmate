@@ -150,7 +150,7 @@ void main() {
       top(find.byKey(const Key('greeting'))),
       top(find.byKey(const Key('hero-time-in'))),
       top(find.byKey(const Key('inbox'))),
-      top(find.byKey(const Key('week-dot-2026-08-19-empty'))),
+      top(find.text('This week')),
       top(find.byKey(const Key('shortcuts'))),
     ];
     expect(order, [...order]..sort());
@@ -200,13 +200,13 @@ void main() {
     expect(scheduler.sendNows, 2);
   });
 
-  testWidgets('See all opens History', (tester) async {
+  testWidgets('See all days opens History', (tester) async {
     await show(tester);
-    await tester.tap(find.text('See all'));
+    await tester.tap(find.text('See all days'));
     expect(seeAll, 1);
   });
 
-  testWidgets('today is marked worked on the strip as soon as the phone has a record', (tester) async {
+  testWidgets('today is marked worked as soon as the phone has a record', (tester) async {
     attendance.todayRecord = AttendanceRecord(
       id: 'r',
       workDate: '2026-08-19',
@@ -215,6 +215,6 @@ void main() {
       pending: true,
     );
     await show(tester);
-    expect(find.byKey(const Key('week-dot-2026-08-19-worked')), findsOneWidget);
+    expect(find.byKey(const Key('week-dot-Today-worked')), findsOneWidget);
   });
 }

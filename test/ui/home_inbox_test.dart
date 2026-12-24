@@ -298,8 +298,8 @@ void main() {
     await showThree(tester);
     expect(find.byKey(const Key('hero-time-in')), findsOneWidget);
     // Below the three rows and the shortcuts, so the list builds it only once scrolled to.
-    await tester.scrollUntilVisible(find.text('THIS WEEK'), 300);
-    expect(find.text('THIS WEEK'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('This week'), 300);
+    expect(find.text('This week'), findsOneWidget);
     expect(find.byKey(const Key('wm-nav-bar')), findsOneWidget);
     for (final tab in ['Home', 'My Work', 'Requests', 'History', 'Profile']) {
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(tab)), findsOneWidget);
