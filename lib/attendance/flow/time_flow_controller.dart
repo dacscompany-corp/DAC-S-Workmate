@@ -12,6 +12,7 @@ import '../domain/event_id.dart';
 import '../domain/location_verification.dart';
 import '../domain/work_date.dart';
 import '../domain/work_photos.dart';
+import '../domain/work_type.dart';
 
 /// The four steps of the design, plus the confirmation that ends them.
 enum FlowStep { pickProject, takePhoto, checkPhoto, describe, confirmed }
@@ -37,12 +38,14 @@ class CapturedPhoto {
 ///
 /// Since 0119 Time Out takes no face photo: 3 to 6 WORK photos on the photo
 /// step (no "Is this photo clear?" step), then a required note. Three steps.
+/// Since 0149 the note step also asks a helper which type of work it was.
 class TimeFlowController extends ChangeNotifier {
   TimeFlowController({
     required this.direction,
     required AttendanceApi attendance,
     required DeviceBridge device,
     required Future<DateTime?> Function() trustedNow,
+    this.position,
     String Function()? newId,
   })  : _attendance = attendance,
         _device = device,
@@ -50,6 +53,9 @@ class TimeFlowController extends ChangeNotifier {
         eventId = (newId ?? newEventId)();
 
   final TimeDirection direction;
+
+  /// The worker's position: it decides who is asked the type of work.
+  final String? position;
 
   /// The idempotency key for THIS submission, minted once and reused for
   /// every retry: a fresh id per attempt would turn one retried Time In into two.
@@ -66,6 +72,7 @@ class TimeFlowController extends ChangeNotifier {
   CapturedPhoto? _photo;
   final List<CapturedPhoto> _workPhotos = [];
   String _description = '';
+  WorkType? _workType;
   bool _submitting = false;
   AttendanceFailure? _failure;
   AttendanceRecord? _saved;
@@ -95,6 +102,17 @@ class TimeFlowController extends ChangeNotifier {
   /// Time In: the note is optional. Time Out: 15+ characters, trimmed.
   bool get noteReady => !takesWorkPhotos || noteCharsMissing == 0;
   int get noteCharsMissing => takesWorkPhotos ? workNoteCharsMissing(_description) : 0;
+
+  /// Time Out at a project, by someone whose position is not a trade (0149).
+  /// Not at an Office: it is not a site, so it is not in the progress report.
+  bool get asksWorkType =>
+      takesWorkPhotos && positionIsGeneral(position) && selectedProject != null && selectedProject!.system != ProjectSystem.office;
+
+  /// Nothing is picked for them, so yesterday's answer is never sent by mistake.
+  WorkType? get workType => _workType;
+
+  /// SUBMIT may be pressed: the note, and the type of work when it is asked.
+  bool get describeReady => noteReady && (!asksWorkType || _workType != null);
 
   /// The photo whose shutter is the record's time: Time In's photo, or the LAST work photo.
   CapturedPhoto? get shutterPhoto => takesWorkPhotos ? _workPhotos.lastOrNull : _photo;
@@ -196,6 +214,13 @@ class TimeFlowController extends ChangeNotifier {
     _notify();
   }
 
+  /// Not while it is being sent: the confirmation must show what was sent.
+  void selectWorkType(WorkType type) {
+    if (_submitting) return;
+    _workType = type;
+    _notify();
+  }
+
   void toggleChip(String chip) {
     _description = toggleDescriptionChip(_description, chip);
     _notify();
@@ -232,7 +257,7 @@ class TimeFlowController extends ChangeNotifier {
     final photo = shutterPhoto;
     if (project == null || photo == null) return;
     // The app enforces the Time Out rule itself; the server only re-checks it.
-    if (takesWorkPhotos && !(workPhotosReady && noteReady)) return;
+    if (takesWorkPhotos && !(workPhotosReady && describeReady)) return;
     _submitting = true;
     _failure = null;
     _notify();
@@ -279,6 +304,8 @@ class TimeFlowController extends ChangeNotifier {
           isMock: fix.isMock,
           permissionDenied: fix.permissionDenied,
           locationStatus: check.status.wire,
+          // Only what was asked: a type picked for a site is not sent for an Office.
+          workType: asksWorkType ? _workType?.wire : null,
         ),
         mirrorPhoto: main.mirrored,
       );

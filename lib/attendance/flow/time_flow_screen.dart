@@ -8,6 +8,7 @@ import '../domain/description_chips.dart';
 import '../domain/total_hours.dart';
 import '../domain/work_date.dart';
 import '../domain/work_photos.dart';
+import '../domain/work_type.dart';
 import '../ui/attendance_copy.dart';
 import '../ui/attendance_failure_notice.dart';
 import '../ui/formats.dart';
@@ -65,8 +66,12 @@ const _timeOutTitles = {
   FlowStep.describe: ('What did you do today?', 'Required — explain the work you did'),
 };
 
-(String, String) _titleFor(TimeFlowController c) =>
-    (c.takesWorkPhotos ? _timeOutTitles[c.step] : null) ?? _titles[c.step]!;
+/// The note step of a helper asks two things (0149), so the note's question moves down beside its box.
+const _typedNoteTitle = ('Your work today', 'Required — tap one, then explain the work you did');
+
+(String, String) _titleFor(TimeFlowController c) => c.step == FlowStep.describe && c.asksWorkType
+    ? _typedNoteTitle
+    : (c.takesWorkPhotos ? _timeOutTitles[c.step] : null) ?? _titles[c.step]!;
 
 /// The count under the work-photo strip.
 String workPhotoCountLine(int n) {
@@ -537,6 +542,26 @@ class _DescribeStep extends StatelessWidget {
             const Text('Or type your own', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
             const SizedBox(height: 8),
           ],
+          if (c.asksWorkType) ...[
+            const Text('TYPE OF WORK TODAY', style: monoLabel),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final type in WorkType.values)
+                _NoteChip(
+                  label: type.label,
+                  selected: c.workType == type,
+                  direction: c.direction,
+                  onTap: () => c.selectWorkType(type),
+                ),
+            ]),
+            if (c.workType == null) ...[
+              const SizedBox(height: 6),
+              const Text('Tap one', key: Key('work-type-missing'), style: TextStyle(fontSize: 13, color: WmColors.textMuted)),
+            ],
+            const SizedBox(height: 20),
+            const Text('What did you do today?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+            const SizedBox(height: 8),
+          ],
           TextField(
             key: const Key('note'),
             controller: note,
@@ -562,7 +587,7 @@ class _DescribeStep extends StatelessWidget {
         child: FilledButton(
           key: const Key('submit'),
           style: FilledButton.styleFrom(backgroundColor: accentFor(c.direction)),
-          onPressed: c.submitting || !c.noteReady ? null : c.submit,
+          onPressed: c.submitting || !c.describeReady ? null : c.submit,
           child: c.submitting
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
               : Text(c.direction == TimeDirection.timeIn ? 'SUBMIT TIME IN' : 'SUBMIT TIME OUT'),
@@ -619,6 +644,7 @@ class _Confirmation extends StatelessWidget {
       ('Date', shortDate(photo.capturedAt), false),
       ('Project', c.selectedProject?.name ?? '—', false),
       if (c.takesWorkPhotos) ('Photos', '${c.workPhotos.length} work photos', false),
+      if (c.asksWorkType) ('Type of work', c.workType!.label, false),
       ('Note', note.isEmpty ? '—' : note, false),
       if (!timeIn) ('Total hours', formatMinutes(saved.totalMinutes), true),
     ];

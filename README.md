@@ -22,6 +22,11 @@ with the same rules and words as DACS Attendance.
   Location switch.
 - Photos are taken in the app only (no gallery), front camera by default, filed mirrored as previewed, with
   the project, date and time burned in.
+- Time Out takes 3 to 6 photos of the work and a note, no face photo (0119). Someone whose position is not a trade
+  (Helper, Laborer, Worker, Team Leader, or none) also taps the type of work (`work_type.dart`, 0149); it puts their
+  photos under the right heading in the owner's morning report. Not asked at an Office. It works without signal: the
+  answer waits on the phone with the Time Out. `test/fixtures/work_type_positions.json` is a copy of Dacs Web's
+  `tests/fixtures/work-type-positions.json`: change both together.
 - A Time In made with no signal says "Not sent yet" and sends itself when signal returns, even after the app
   is closed.
 
@@ -34,6 +39,8 @@ worker in Dacs Web → Users → Navigator.
 - News (tasks, requests) comes through Firebase and needs `android/app/google-services.json` from the company's
   Firebase project, with both `com.dacs.workmate` and `com.dacs.workmate.debug` in it. Without the file the app still
   builds; news is then off. **Check the file is there before building a release.**
+- That file is not in git, because this repo is public. To get it again: Firebase console, project DACS WorkMate →
+  Project settings → Your apps → `google-services.json`.
 - The project's private key belongs only in Supabase's secrets (`FIREBASE_SERVICE_ACCOUNT`), never in this repo.
 - To check a phone: Profile → Phone alerts → Send a test alert.
 

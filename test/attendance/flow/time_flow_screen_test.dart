@@ -32,9 +32,9 @@ void main() {
     ]);
   }
 
-  Future<TimeFlowController> open(WidgetTester tester, {TimeDirection d = TimeDirection.timeIn}) async {
+  Future<TimeFlowController> open(WidgetTester tester, {TimeDirection d = TimeDirection.timeIn, String? position = 'Mason'}) async {
     useTallPhone(tester);
-    final c = TimeFlowController(direction: d, attendance: attendance, device: device, trustedNow: () async => null, newId: () => 'e1');
+    final c = TimeFlowController(direction: d, position: position, attendance: attendance, device: device, trustedNow: () async => null, newId: () => 'e1');
     await tester.pumpWidget(MaterialApp(
       theme: workMateTheme(),
       home: TimeFlowScreen(
@@ -233,6 +233,49 @@ void main() {
     final sent = attendance.submitted.single;
     expect(sent.extraPhotos.length, 2);
     expect(sent.description, 'Laid hollow blocks, 2F');
+  });
+
+  const types = ['Carpentry', 'Electrical', 'Ceiling', 'Painting', 'Tiling', 'Masonry', 'Plumbing', 'Other'];
+
+  testWidgets('a helper picks the type of work before the note, and it is on the confirmation (0149)', (tester) async {
+    await open(tester, d: TimeDirection.timeOut, position: 'Helper');
+    await toTimeOutNote(tester);
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(find.text('TYPE OF WORK TODAY'), findsOneWidget);
+    final question = tester.getTopLeft(find.text('What did you do today?')).dy;
+    for (final t in types) {
+      expect(tester.getBottomLeft(find.text(t)).dy, lessThan(question), reason: t);
+    }
+    expect(find.text('Tap one'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('note')), 'Helped put up the ceiling boards');
+    await tester.pump();
+    expect(button(tester, 'submit').onPressed, isNull, reason: 'no type of work yet');
+    await tester.tap(find.text('Ceiling'));
+    await tester.pump();
+    expect(find.text('Tap one'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Helped put up the ceiling boards'), findsOneWidget, reason: 'the note stays their own words');
+    await submit(tester);
+    expect(find.text('Day complete!'), findsOneWidget);
+    expect(find.text('Type of work'), findsOneWidget);
+    expect(find.text('Ceiling'), findsOneWidget);
+    expect(attendance.submitted.single.workType, 'ceiling');
+  });
+
+  testWidgets('a mason, and any Time In, see the same screens as before (0149)', (tester) async {
+    await open(tester, d: TimeDirection.timeOut);
+    await toTimeOutNote(tester);
+    expect(find.text('TYPE OF WORK TODAY'), findsNothing);
+    expect(find.text('Ceiling'), findsNothing);
+    await tester.enterText(find.byKey(const Key('note')), 'Laid hollow blocks, 2F');
+    await tester.pump();
+    await submit(tester);
+    expect(find.text('Day complete!'), findsOneWidget);
+    expect(find.text('Type of work'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, position: 'Helper');
+    await toDescribe(tester);
+    expect(find.text('TYPE OF WORK TODAY'), findsNothing);
+    expect(button(tester, 'submit').onPressed, isNotNull);
   });
 
   testWidgets('Time In keeps its face photo, chips and an optional note', (tester) async {

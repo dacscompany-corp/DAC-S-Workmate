@@ -188,5 +188,57 @@ void main() {
     expect(row.extraPhotoLocalPaths, isEmpty);
     expect(row.allPhotoLocalPaths, ['/files/old.jpg']);
     expect(row.toRequest()!.extraPhotos, isEmpty);
+    expect(row.workType, isNull, reason: 'both steps ran: 1 to 2 to 3');
+  });
+
+  test('the type of work survives the round trip, and is null when there is none (0149)', () async {
+    final base = request(d: TimeDirection.timeOut);
+    final r = SubmissionRequest(
+      direction: base.direction, projectSystem: base.projectSystem, projectId: base.projectId, capturedAt: base.capturedAt,
+      trustedAt: base.trustedAt, photoPath: base.photoPath, description: base.description, eventId: 'typed', workType: 'ceiling',
+    );
+    await db.insertPending(PendingSubmission.fromRequest(r, workerId: 'w1', projectName: 'A', createdAt: DateTime.parse('2026-08-19T09:00:00Z')));
+    await db.insertPending(PendingSubmission.fromRequest(request(eventId: 'plain'), workerId: 'w1', projectName: 'A', createdAt: DateTime.parse('2026-08-19T09:01:00Z')));
+    final rows = await db.sendable('w1');
+    expect(rows.map((p) => p.workType), ['ceiling', null]);
+    expect(rows.map((p) => p.toRequest()!.workType), ['ceiling', null]);
+    // Preparing the photo files keeps it too.
+    expect(r.withPhoto('/files/x.jpg', wasOffline: true).workType, 'ceiling');
+  });
+
+  test('a v2 queue (WorkMate 0.24) upgrades to v3 and its waiting Time Out still reads, with no type (0149)', () async {
+    final dir = await Directory.systemTemp.createTemp('wmdbv2');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}${Platform.pathSeparator}attendance.db';
+    // The v2 table exactly as 0.24 creates it.
+    final v2 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (d, _) => d.execute('''
+            create table pending_submission (
+              event_id text primary key, worker_id text not null, direction text not null,
+              project_system text not null, project_id text not null, project_name text not null,
+              captured_at integer not null, trusted_at integer, photo_local_path text not null,
+              extra_photo_local_paths text,
+              description text, latitude real, longitude real, accuracy_metres real,
+              was_offline integer not null, is_mock integer not null default 0,
+              permission_denied integer not null default 0, location_status text,
+              attempts integer not null default 0, last_error text,
+              failed_permanently integer not null default 0, created_at integer not null)'''),
+        ));
+    await v2.insert('pending_submission', {
+      'event_id': 'old', 'worker_id': 'w1', 'direction': 'OUT', 'project_system': 'pc', 'project_id': 'p1',
+      'project_name': 'A', 'captured_at': 1, 'photo_local_path': '/files/old.jpg', 'extra_photo_local_paths': '["/files/old-2.jpg","/files/old-3.jpg"]',
+      'description': 'Laid hollow blocks, 2F wall', 'was_offline': 1, 'created_at': 1,
+    });
+    await v2.close();
+
+    final upgraded = await AttendanceDb.open(databaseFactoryFfi, path, singleInstance: false);
+    addTearDown(upgraded.close);
+    final row = (await upgraded.sendable('w1')).single;
+    expect(row.allPhotoLocalPaths, ['/files/old.jpg', '/files/old-2.jpg', '/files/old-3.jpg']);
+    expect(row.description, 'Laid hollow blocks, 2F wall');
+    expect(row.workType, isNull);
+    expect(row.toRequest()!.workType, isNull);
   });
 }

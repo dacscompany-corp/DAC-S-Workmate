@@ -18,7 +18,8 @@ const _uploadTimeout = Duration(seconds: 60);
 /// p_trusted_at is OMITTED when unknown (the server default says the same).
 /// The device's location verdict is never sent: the server computes its own.
 /// [extraPaths] (0119): a Time Out's other work photos, sent ONLY when there
-/// are some — a row queued by 1029 sends exactly today's arguments.
+/// are some — a row queued by 1029 sends exactly today's arguments. The type of
+/// work (0149) the same: only when one was picked.
 Map<String, dynamic> rpcParams(SubmissionRequest r, String photoPath, {List<String> extraPaths = const []}) => {
       'p_project_system': r.projectSystem.wire,
       'p_project_id': r.projectId,
@@ -34,6 +35,7 @@ Map<String, dynamic> rpcParams(SubmissionRequest r, String photoPath, {List<Stri
       'p_permission_denied': r.permissionDenied,
       if (r.trustedAt != null) 'p_trusted_at': r.trustedAt!.toUtc().toIso8601String(),
       if (extraPaths.isNotEmpty) 'p_extra_photo_paths': extraPaths,
+      if (r.workType != null) 'p_work_type': r.workType,
     };
 
 /// One row of attendance_projects_for_worker(); null for a system this build

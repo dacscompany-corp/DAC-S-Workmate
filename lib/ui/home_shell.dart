@@ -435,8 +435,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final s = widget.services;
     setState(() {
       _exitNotice = null;
-      _flow = TimeFlowController(direction: direction, attendance: s.attendance, device: s.device, trustedNow: s.trustedNow)
-        ..loadProjects();
+      _flow = TimeFlowController(
+        direction: direction,
+        attendance: s.attendance,
+        device: s.device,
+        trustedNow: s.trustedNow,
+        position: widget.worker.position,
+      )..loadProjects();
     });
     widget.onFlowChanged?.call(true);
   }

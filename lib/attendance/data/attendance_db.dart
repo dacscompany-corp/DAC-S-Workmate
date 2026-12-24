@@ -15,15 +15,18 @@ class AttendanceDb {
   static Future<AttendanceDb> open(DatabaseFactory factory, String path, {bool singleInstance = true}) async {
     final db = await factory.openDatabase(
       path,
-      options: OpenDatabaseOptions(version: 2, onCreate: _create, onUpgrade: _upgrade, singleInstance: singleInstance),
+      options: OpenDatabaseOptions(version: 3, onCreate: _create, onUpgrade: _upgrade, singleInstance: singleInstance),
     );
     return AttendanceDb._(db);
   }
 
   /// v2 (0119): a Time Out's extra work photos. A row queued by 1029 keeps
   /// null there and sends exactly as before.
+  /// v3 (0149): the type of work picked at Time Out. A row queued before 0.25
+  /// keeps null there, too.
   static Future<void> _upgrade(Database db, int from, int to) async {
     if (from < 2) await db.execute('alter table pending_submission add column extra_photo_local_paths text');
+    if (from < 3) await db.execute('alter table pending_submission add column work_type text');
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -47,6 +50,7 @@ class AttendanceDb {
         is_mock integer not null default 0,
         permission_denied integer not null default 0,
         location_status text,
+        work_type text,
         attempts integer not null default 0,
         last_error text,
         failed_permanently integer not null default 0,

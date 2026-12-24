@@ -35,6 +35,7 @@ class SubmissionRequest {
     this.isMock = false,
     this.permissionDenied = false,
     this.locationStatus,
+    this.workType,
   });
 
   final TimeDirection direction;
@@ -66,6 +67,9 @@ class SubmissionRequest {
   /// The device's own verdict, kept LOCAL so a queued row can explain itself.
   final String? locationStatus;
 
+  /// The type of work picked at Time Out (0149, a WorkType's wire value). Null = not asked.
+  final String? workType;
+
   /// The same request pointing at the PREPARED files (caption burned in, mirror
   /// applied), so the extras are no longer mirrored.
   SubmissionRequest withPhoto(String path, {required bool wasOffline, List<String> extraPaths = const []}) => SubmissionRequest(
@@ -89,6 +93,7 @@ class SubmissionRequest {
         isMock: isMock,
         permissionDenied: permissionDenied,
         locationStatus: locationStatus,
+        workType: workType,
       );
 }
 
@@ -113,6 +118,7 @@ class PendingSubmission {
     required this.isMock,
     required this.permissionDenied,
     required this.locationStatus,
+    this.workType,
     required this.attempts,
     required this.lastError,
     required this.failedPermanently,
@@ -140,6 +146,7 @@ class PendingSubmission {
         isMock: r.isMock,
         permissionDenied: r.permissionDenied,
         locationStatus: r.locationStatus,
+        workType: r.workType,
         attempts: 0,
         lastError: null,
         failedPermanently: false,
@@ -165,6 +172,7 @@ class PendingSubmission {
         isMock: m['is_mock'] == 1,
         permissionDenied: m['permission_denied'] == 1,
         locationStatus: m['location_status'] as String?,
+        workType: m['work_type'] as String?,
         attempts: m['attempts']! as int,
         lastError: m['last_error'] as String?,
         failedPermanently: m['failed_permanently'] == 1,
@@ -192,6 +200,9 @@ class PendingSubmission {
   final bool isMock;
   final bool permissionDenied;
   final String? locationStatus;
+
+  /// Null on a Time In, on a Time Out that was not asked, and on rows queued before 0.25.
+  final String? workType;
   final int attempts;
   final String? lastError;
   final bool failedPermanently;
@@ -224,6 +235,7 @@ class PendingSubmission {
         'is_mock': isMock ? 1 : 0,
         'permission_denied': permissionDenied ? 1 : 0,
         'location_status': locationStatus,
+        'work_type': workType,
         'attempts': attempts,
         'last_error': lastError,
         'failed_permanently': failedPermanently ? 1 : 0,
@@ -252,6 +264,7 @@ class PendingSubmission {
       isMock: isMock,
       permissionDenied: permissionDenied,
       locationStatus: locationStatus,
+      workType: workType,
     );
   }
 

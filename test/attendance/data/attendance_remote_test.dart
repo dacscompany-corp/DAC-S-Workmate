@@ -4,7 +4,8 @@ import 'package:workmate/attendance/data/submission_request.dart';
 import 'package:workmate/attendance/domain/attendance_record.dart';
 import 'package:workmate/attendance/domain/work_date.dart';
 
-SubmissionRequest req({DateTime? trusted, String? description = 'Block A', ProjectSystem system = ProjectSystem.pc}) => SubmissionRequest(
+SubmissionRequest req({DateTime? trusted, String? description = 'Block A', ProjectSystem system = ProjectSystem.pc, String? workType}) => SubmissionRequest(
+      workType: workType,
       direction: TimeDirection.timeIn,
       projectSystem: system,
       projectId: 'a1b2c3d4-0000-4000-8000-000000000001',
@@ -51,6 +52,11 @@ void main() {
     final p = rpcParams(req(), 'w/2026-08-19/out-e.jpg', extraPaths: ['w/2026-08-19/out-e-2.jpg', 'w/2026-08-19/out-e-3.jpg']);
     expect(p['p_extra_photo_paths'], ['w/2026-08-19/out-e-2.jpg', 'w/2026-08-19/out-e-3.jpg']);
     expect(p['p_photo_path'], 'w/2026-08-19/out-e.jpg');
+  });
+
+  test('the type of work is sent only when there is one (0149): without it, today\'s arguments', () {
+    expect(rpcParams(req(), 'x').containsKey('p_work_type'), isFalse);
+    expect(rpcParams(req(workType: 'ceiling'), 'x')['p_work_type'], 'ceiling');
   });
 
   test('the location verdict is never uploaded (the server computes its own)', () {

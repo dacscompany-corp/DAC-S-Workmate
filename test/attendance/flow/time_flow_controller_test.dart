@@ -6,6 +6,7 @@ import 'package:workmate/attendance/domain/attendance_failure.dart';
 import 'package:workmate/attendance/domain/attendance_record.dart';
 import 'package:workmate/attendance/domain/location_verification.dart';
 import 'package:workmate/attendance/domain/work_date.dart';
+import 'package:workmate/attendance/domain/work_type.dart';
 import 'package:workmate/attendance/flow/time_flow_controller.dart';
 
 import '../fakes.dart';
@@ -17,8 +18,9 @@ void main() {
   late int ids;
   final shutter = DateTime.parse('2026-08-18T23:45:00Z');
 
-  TimeFlowController flow({TimeDirection d = TimeDirection.timeIn}) => TimeFlowController(
+  TimeFlowController flow({TimeDirection d = TimeDirection.timeIn, String? position = 'Mason'}) => TimeFlowController(
         direction: d,
+        position: position,
         attendance: attendance,
         device: device,
         trustedNow: () async => trusted,
@@ -312,10 +314,10 @@ void main() {
     File raw(int i) => File('${tmp.path}/raw-$i.jpg')..writeAsBytesSync([i]);
     DateTime shot(int i) => DateTime.parse('2026-08-19T02:00:00Z').add(Duration(minutes: i));
 
-    Future<TimeFlowController> atWorkPhotos(int n) async {
-      final c = flow(d: TimeDirection.timeOut);
+    Future<TimeFlowController> atWorkPhotos(int n, {String? position = 'Mason', AttendanceProject project = abc}) async {
+      final c = flow(d: TimeDirection.timeOut, position: position);
       await c.loadProjects();
-      c.selectProject(abc.key);
+      c.selectProject(project.key);
       c.confirmProject();
       for (var i = 0; i < n; i++) {
         await c.photoTaken(raw(i).path, shot(i), mirrored: false);
@@ -411,6 +413,98 @@ void main() {
       expect(r.description, 'Laid hollow blocks, 2F');
       expect(c.step, FlowStep.confirmed);
       expect(c.shutterPhoto!.capturedAt, shot(2));
+    });
+
+    group('type of work (0149)', () {
+      const office = AttendanceProject(system: ProjectSystem.office, id: 'o1', name: "DAC's Office");
+      const note = 'Helped with boards'; // over 15 characters
+
+      Future<TimeFlowController> atNote({String? position = 'Helper', AttendanceProject project = abc}) async {
+        attendance.projects = [abc, office];
+        final c = await atWorkPhotos(3, position: position, project: project);
+        c.confirmWorkPhotos();
+        c.setDescription(note);
+        return c;
+      }
+
+      test('asked only on a Time Out, of a general position, at a project', () async {
+        expect((await atNote()).asksWorkType, isTrue);
+        expect((await atNote(position: 'Team Leader (Team A)')).asksWorkType, isTrue);
+        expect((await atNote(position: null)).asksWorkType, isTrue);
+        expect((await atNote(position: 'Mason')).asksWorkType, isFalse);
+        expect((await atNote(project: office)).asksWorkType, isFalse, reason: 'the Office is not a site');
+        final timeIn = flow(position: 'Helper');
+        await timeIn.loadProjects();
+        timeIn.selectProject(abc.key);
+        expect(timeIn.asksWorkType, isFalse);
+      });
+
+      test('a helper cannot SUBMIT without one, even if called; nothing is chosen for them', () async {
+        final c = await atNote();
+        expect(c.workType, isNull);
+        expect(c.noteReady, isTrue);
+        expect(c.describeReady, isFalse);
+        await c.submit();
+        expect(attendance.submitted, isEmpty);
+        c.selectWorkType(WorkType.ceiling);
+        expect(c.describeReady, isTrue);
+        c.setDescription('short');
+        expect(c.describeReady, isFalse, reason: 'the note is still needed');
+      });
+
+      test('a trade needs only the note; Time In needs neither', () async {
+        expect((await atNote(position: 'Mason')).describeReady, isTrue);
+        expect((await atDescribe()).describeReady, isTrue);
+      });
+
+      test('another tap replaces it, and going back to the photos keeps it', () async {
+        final c = await atNote();
+        c.selectWorkType(WorkType.ceiling);
+        c.selectWorkType(WorkType.painting);
+        expect(c.workType, WorkType.painting);
+        c.back();
+        c.confirmWorkPhotos();
+        expect(c.workType, WorkType.painting);
+      });
+
+      test('a tap on another type while it is being sent changes nothing: the confirmation shows what was sent', () async {
+        final c = await atNote();
+        c.selectWorkType(WorkType.ceiling);
+        attendance.submitGate = Completer();
+        final sending = c.submit();
+        await pumpEventQueue();
+        c.selectWorkType(WorkType.painting);
+        attendance.submitGate!.complete();
+        await sending;
+        expect(c.step, FlowStep.confirmed);
+        expect(attendance.submitted.single.workType, 'ceiling');
+        expect(c.workType, WorkType.ceiling);
+      });
+
+      test('SUBMIT sends the type; a trade, Time In and the Office send none', () async {
+        final c = await atNote();
+        c.selectWorkType(WorkType.ceiling);
+        await c.submit();
+        expect(attendance.submitted.last.workType, 'ceiling');
+        await (await atNote(position: 'Mason')).submit();
+        expect(attendance.submitted.last.workType, isNull);
+        await (await atDescribe()).submit();
+        expect(attendance.submitted.last.workType, isNull);
+        expect(attendance.submitted.length, 3);
+
+        // Chosen for a site, then the site was changed to the Office.
+        final moved = await atNote();
+        moved.selectWorkType(WorkType.ceiling);
+        moved.back();
+        moved.back();
+        moved.selectProject(office.key);
+        moved.confirmProject();
+        moved.confirmWorkPhotos();
+        device.fix = const DeviceFix(latitude: 14.5995, longitude: 120.9842, accuracyMetres: 8);
+        await moved.submit();
+        expect(attendance.submitted.length, 4);
+        expect(attendance.submitted.last.workType, isNull);
+      });
     });
 
     test('abandon deletes every work photo', () async {

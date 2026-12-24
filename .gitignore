@@ -49,5 +49,8 @@ android/keystore.properties
 *.jks
 *.keystore
 
+# The company's Firebase app file: this repo is public (see README, Phone alerts).
+/android/app/google-services.json
+
 # Gradle cache of the in-repo widget plugin (built by the app build).
 packages/*/android/.gradle/

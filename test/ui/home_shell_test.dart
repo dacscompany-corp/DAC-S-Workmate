@@ -328,6 +328,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TimeFlowScreen), findsOneWidget);
       final screen = tester.element(find.byType(TimeFlowScreen));
+      expect(tester.widget<TimeFlowScreen>(find.byType(TimeFlowScreen)).controller.position, 'Mason', reason: 'decides who is asked the type of work (0149)');
 
       ojtNow.value = true;
       await tester.pumpAndSettle();
