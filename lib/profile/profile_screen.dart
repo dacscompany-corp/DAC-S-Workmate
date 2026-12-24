@@ -4,11 +4,12 @@ import '../agreements/ui/agreements_controller.dart';
 import '../alerts/alerts_controller.dart';
 import '../alerts/ui/alerts_sheet.dart';
 import '../attendance/ui/formats.dart';
-import '../attendance/ui/status_pill.dart';
 import '../auth/worker_profile.dart';
 import '../tools/ui/tools_controller.dart';
 import '../ui/terms_screen.dart';
 import '../ui/theme.dart';
+import '../ui/wm_build_art.dart';
+import '../ui/wm_look.dart';
 import '../ui/wm_sheet.dart';
 import 'account_services.dart';
 import 'change_password_sheet.dart';
@@ -19,9 +20,9 @@ String toolsLine(int tools, int problems) {
   return problems == 0 ? base : '$base · $problems problem${problems == 1 ? '' : 's'} reported';
 }
 
-/// Profile: who is signed in, what is theirs (My tools, My agreements), the
-/// password, the Terms they accepted, Log out. A buyer (2A-3b) has no worker
-/// ID, accepted no Attendance Terms (Q23) and has no MINE section.
+/// Profile (Design 1, 24 Dec 2026): the worker's ID card, what is theirs (My
+/// tools, My agreements), their account, Log out. A buyer (2A-3b) has no worker
+/// ID, accepted no Attendance Terms (Q23) and has no "My things".
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
@@ -43,11 +44,11 @@ class ProfileScreen extends StatefulWidget {
   final AccountServices account;
   final bool buyer;
 
-  /// My tools (Stage 3b): its MINE row shows when tools are on for this worker.
+  /// My tools (Stage 3b): its row shows when tools are on for this worker.
   final ToolsController? tools;
   final VoidCallback? onOpenTools;
 
-  /// Linked Labor (0113): its MINE row shows only after this session's read
+  /// Linked Labor (0113): its row shows only after this session's read
   /// found an agreement. Never an amount.
   final AgreementsController? agreements;
   final VoidCallback? onOpenAgreements;
@@ -90,75 +91,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final w = widget.worker;
     final at = _acceptedAt;
-    final position = w.position?.trim();
+    final email = w.email?.trim() ?? '';
     final mine = <Listenable>[?widget.tools, ?widget.agreements];
     final alerts = widget.alerts;
     return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 28), children: [
-      const Text('Profile', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 26)),
-      const SizedBox(height: 14),
-      _ProfileCard(worker: w, subtitle: widget.buyer ? 'Buyer' : w.positionAndId),
-      if (!widget.buyer && mine.isNotEmpty) ListenableBuilder(listenable: Listenable.merge(mine), builder: (context, _) => _mineSection()),
-      const SizedBox(height: 20),
-      const Text('ACCOUNT', style: monoLabel),
+      const Text('Profile', style: WmLook.pageTitle),
+      const SizedBox(height: 16),
+      _IdCard(key: const Key('profile-id'), worker: w, buyer: widget.buyer),
+      if (!widget.buyer && mine.isNotEmpty) ListenableBuilder(listenable: Listenable.merge(mine), builder: (context, _) => _myThings()),
+      const SizedBox(height: 22),
+      const WmSectionTitle('My account'),
       const SizedBox(height: 8),
       ListenableBuilder(
         listenable: Listenable.merge([alerts]),
-        builder: (context, _) => _Card(children: [
-          _InfoRow(label: 'Email', value: w.email ?? '--'),
-          if (widget.buyer) const _InfoRow(label: 'Role', value: 'Buyer'),
-          if (!widget.buyer) _InfoRow(label: 'Position', value: position == null || position.isEmpty ? '--' : position),
-          if (!widget.buyer) _InfoRow(label: 'Worker ID', value: w.workerIdLabel),
-          _ActionRow(
+        builder: (context, _) => _Rows([
+          WmRow(icon: Icons.mail_outline, title: 'Email for log in', subtitle: email.isEmpty ? 'No email saved' : email),
+          WmRow(
             key: const Key('profile-change-password'),
             icon: Icons.lock_outline,
             title: 'Change password',
-            subtitle: 'Update your login',
+            subtitle: 'Use at least 8 letters or numbers',
             onTap: _changePassword,
           ),
           if (!widget.buyer)
-            _ActionRow(
+            WmRow(
               key: const Key('profile-terms'),
-              icon: Icons.gavel,
-              title: 'Terms & Conditions',
-              subtitle: at == null ? 'Read the terms you accepted' : 'Accepted ${shortDate(at)}',
+              icon: Icons.description_outlined,
+              title: 'Terms and Conditions',
+              subtitle: at == null ? 'Read what you agreed to' : 'You agreed on ${shortDate(at)}',
               onTap: _openTerms,
             ),
           if (alerts != null && alerts.on)
-            _ActionRow(
+            WmRow(
               key: const Key('profile-alerts'),
               icon: Icons.notifications_outlined,
               title: 'Phone alerts',
-              subtitle: alerts.allowed ? 'On' : 'Off · Tap to turn on',
+              subtitle: alerts.allowed ? 'WorkMate can remind you' : 'Tap to turn on',
+              trailing: alerts.allowed ? const WmPill.green('On') : const WmPill.brown('Off'),
               onTap: () => showAlertsSheet(context, alerts),
             ),
         ]),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 22),
       OutlinedButton.icon(
         onPressed: widget.onSignOut,
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(52),
-          foregroundColor: WmColors.green,
+          minimumSize: const Size.fromHeight(60),
+          foregroundColor: WmColors.text,
           backgroundColor: Colors.white,
-          side: const BorderSide(color: WmColors.border),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: const TextStyle(fontFamily: 'Barlow', fontSize: 15, fontWeight: FontWeight.w800),
+          side: const BorderSide(color: WmColors.textFaint, width: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          textStyle: WmLook.cardTitle.copyWith(fontFamily: 'Barlow', fontSize: 19),
         ),
-        icon: const Icon(Icons.logout, size: 20),
+        icon: const Icon(Icons.logout, size: 24),
         label: const Text('Log out'),
       ),
       const SizedBox(height: 16),
-      Text("DAC'S WorkMate ${widget.versionName} · By Dacs Building Design Services",
-          style: const TextStyle(fontSize: 12.5, color: WmColors.textMeta)),
+      Text('WorkMate version ${widget.versionName}', textAlign: TextAlign.center, style: WmLook.small),
     ]);
   }
 
-  Widget _mineSection() {
+  Widget _myThings() {
     final tools = widget.tools;
     final agreements = widget.agreements;
-    final rows = <Widget>[
+    final rows = [
       if (tools != null && tools.showCard)
-        _ActionRow(
+        WmRow(
           key: const Key('profile-tools'),
           icon: Icons.handyman_outlined,
           title: 'My tools',
@@ -166,115 +164,137 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: widget.onOpenTools ?? () {},
         ),
       if (agreements != null && agreements.showCard)
-        _ActionRow(
+        WmRow(
           key: const Key('profile-agreements'),
-          icon: Icons.description_outlined,
+          icon: Icons.handshake_outlined,
           title: 'My agreements',
           subtitle: '${agreements.agreements.length} agreement${agreements.agreements.length == 1 ? '' : 's'}',
           onTap: widget.onOpenAgreements ?? () {},
         ),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SizedBox(height: 20),
-      const Text('MINE', style: monoLabel),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 22),
+      const WmSectionTitle('My things'),
       const SizedBox(height: 8),
-      _Card(children: rows),
+      _Rows(rows),
     ]);
   }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.worker, required this.subtitle});
+/// The worker's ID, drawn like the card on a lanyard: the company on green,
+/// then the initials, the name, the position and the number.
+class _IdCard extends StatelessWidget {
+  const _IdCard({super.key, required this.worker, required this.buyer});
 
   final WorkerProfile worker;
-  final String subtitle;
+  final bool buyer;
+
+  static const _initials = 88.0;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: WmColors.border), borderRadius: BorderRadius.circular(20)),
-        child: Row(children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: WmColors.green,
-            child: Text(worker.initials, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(worker.displayName ?? worker.firstName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-              Text(subtitle, style: const TextStyle(fontSize: 13, color: WmColors.textMuted)),
-              const SizedBox(height: 6),
-              const StatusPill.green('Active account'),
-            ]),
-          ),
-        ]),
-      );
-}
-
-class _Card extends StatelessWidget {
-  const _Card({required this.children});
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: WmColors.border),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const Divider(height: 1, color: WmColors.hairline),
-            children[i],
-          ],
-        ]),
-      );
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(children: [
-          Text(label, style: const TextStyle(fontSize: 14, color: WmColors.textMuted)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(value,
-                textAlign: TextAlign.end, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
-          ),
-        ]),
-      );
-}
-
-class _ActionRow extends StatelessWidget {
-  const _ActionRow({super.key, required this.icon, required this.title, required this.subtitle, required this.onTap});
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          child: Row(children: [
-            Icon(icon, color: WmColors.green),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                Text(subtitle, style: const TextStyle(fontSize: 13, color: WmColors.textMuted)),
-              ]),
+  Widget build(BuildContext context) {
+    final position = buyer ? 'Buyer' : worker.position?.trim() ?? '';
+    return WmCard(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          color: WmColors.green,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(children: [
+            // The slot of the lanyard.
+            Container(
+              width: 62,
+              height: 12,
+              decoration: BoxDecoration(color: WmColors.canvas, borderRadius: BorderRadius.circular(6)),
             ),
-            const Icon(Icons.chevron_right, color: WmColors.textMuted),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const CustomPaint(painter: HouseMarkPainter(), size: Size(34, 34)),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  'Dacs Building Design Services',
+                  style: WmLook.body.copyWith(height: 1.2, fontWeight: FontWeight.w700, color: Colors.white),
+                ),
+              ),
+            ]),
           ]),
         ),
+        // The initials stand on the edge of the green. It reaches one pixel up,
+        // so no line shows between its two halves.
+        Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+          const Positioned(
+            key: Key('profile-id-edge'),
+            top: -1,
+            left: 0,
+            right: 0,
+            height: _initials * .4 + 1,
+            child: ColoredBox(color: WmColors.green),
+          ),
+          Container(
+            width: _initials,
+            height: _initials,
+            padding: const EdgeInsets.all(8),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: WmColors.brownTint,
+              border: Border.all(color: Colors.white, width: 4),
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ExcludeSemantics(
+                child: Text(worker.initials, style: WmLook.pageTitle.copyWith(fontSize: 32, color: WmColors.brownDeep)),
+              ),
+            ),
+          ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+          child: Column(children: [
+            Text(worker.displayName ?? worker.firstName, textAlign: TextAlign.center, style: WmLook.pageTitle.copyWith(fontSize: 25)),
+            if (position.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(position,
+                  key: const Key('profile-position'), textAlign: TextAlign.center, style: WmLook.body.copyWith(color: WmColors.textSoft)),
+            ],
+            if (!buyer && worker.workerNo != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                key: const Key('profile-number'),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                decoration: BoxDecoration(
+                  color: WmColors.canvas,
+                  border: Border.all(color: WmColors.border),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  worker.workerIdLabel,
+                  style: WmLook.sectionTitle.copyWith(fontSize: 22, fontFeatures: const [FontFeature.tabularFigures()]),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A white card of rows with a line between them.
+class _Rows extends StatelessWidget {
+  const _Rows(this.rows);
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => WmCard(
+        padding: EdgeInsets.zero,
+        child: Column(children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: WmColors.border),
+            rows[i],
+          ],
+        ]),
       );
 }

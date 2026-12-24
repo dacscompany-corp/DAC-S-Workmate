@@ -74,12 +74,6 @@ class WorkerProfile {
     return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
   }
 
-  /// "Mason · W-0042".
-  String get positionAndId => [
-        if (position != null && position!.trim().isNotEmpty) position!,
-        workerIdLabel,
-      ].join(' · ');
-
   Eligibility eligibility() => eligibilityOf(role, status);
 
   /// A worker or team leader; anyone else in WorkMate is a buyer (2A-3a).

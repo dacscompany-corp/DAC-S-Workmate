@@ -32,8 +32,8 @@ void main() {
     )));
     expect(find.text('Ana Reyes'), findsOneWidget);
     expect(find.text('Buyer'), findsWidgets);
-    expect(find.text('Worker ID'), findsNothing);
-    expect(find.text('Terms & Conditions'), findsNothing);
+    expect(find.byKey(const Key('profile-number')), findsNothing);
+    expect(find.byKey(const Key('profile-terms')), findsNothing);
     expect(find.text('Change password'), findsOneWidget);
     await tester.tap(find.text('Log out'));
     expect(signedOut, 1);

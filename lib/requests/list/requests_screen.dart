@@ -11,6 +11,7 @@ import '../../scopes/domain/line_scope.dart';
 import '../../scopes/ui/scopes_copy.dart';
 import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
+import '../../ui/wm_look.dart';
 import '../../ui/wm_chips.dart';
 import '../data/requests_api.dart';
 import '../domain/request_draft.dart';
@@ -70,7 +71,15 @@ class RequestsScreen extends StatelessWidget {
             onRefresh: c.refresh,
             child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 16, 20, 28), children: [
               Row(children: [
-                const Expanded(child: Text('Requests', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800))),
+                // With big letters the title gives way, rather than break in two.
+                const Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('Requests', style: WmLook.pageTitle),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 FilledButton.icon(
                   key: const Key('new-request'),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),

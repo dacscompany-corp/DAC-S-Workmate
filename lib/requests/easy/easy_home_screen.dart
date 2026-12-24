@@ -11,6 +11,7 @@ import '../../history/data/history_api.dart';
 import '../../history/domain/history_models.dart';
 import '../../history/ui/find_previous_screen.dart';
 import '../../ui/theme.dart';
+import '../../ui/wm_look.dart';
 import '../data/requests_api.dart';
 import '../domain/quantity.dart';
 import '../domain/request_draft.dart';
@@ -112,7 +113,7 @@ class _EasyHomeScreenState extends State<EasyHomeScreen> {
               listenable: Listenable.merge([_c, _list]),
               builder: (context, _) => ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), children: [
                 // The same top as every other tab.
-                const Text(easyHomeTitle, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                const Text(easyHomeTitle, style: WmLook.pageTitle),
                 const SizedBox(height: 2),
                 const Text(easyHomeSub, style: TextStyle(fontSize: 14, color: WmColors.textMuted)),
                 const SizedBox(height: 14),

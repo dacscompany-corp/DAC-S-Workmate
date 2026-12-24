@@ -197,7 +197,8 @@ void main() {
       await prefs.setBool('alerts_asked.u1', true);
       await show(tester);
       await openProfile(tester);
-      expect(inRow('Off · Tap to turn on'), findsOneWidget);
+      expect(inRow('Off'), findsOneWidget);
+      expect(inRow('Tap to turn on'), findsOneWidget);
       await tap(tester, find.byKey(const Key('profile-alerts')));
       expect(find.text('Send a test alert'), findsNothing, reason: 'the phone would not show it');
       await tap(tester, find.text('Turn on alerts'));
@@ -219,7 +220,7 @@ void main() {
     expect(find.text('Not now').hitTestable(), findsOneWidget);
     await tap(tester, find.text('Turn on alerts'));
     await openProfile(tester);
-    await tester.ensureVisible(find.byKey(const Key('profile-alerts')));
+    await tester.scrollUntilVisible(find.byKey(const Key('profile-alerts')), 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('profile-alerts')));
     expect(find.text('Send a test alert').hitTestable(), findsOneWidget);

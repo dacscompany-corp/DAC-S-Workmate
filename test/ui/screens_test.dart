@@ -176,7 +176,7 @@ void main() {
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Log out'), findsOneWidget);
-    expect(find.textContaining("DAC'S WorkMate 0.2.0"), findsOneWidget);
+    expect(find.text('WorkMate version 0.2.0'), findsOneWidget);
   });
 
   testWidgets('Home stops saying "Saved on this phone" as soon as a background send lands', (tester) async {

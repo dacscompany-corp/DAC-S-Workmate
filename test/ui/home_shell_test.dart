@@ -23,6 +23,7 @@ import 'package:workmate/requests/requests_services.dart';
 import 'package:workmate/ui/home_shell.dart';
 import 'package:workmate/ui/ready_home.dart';
 import 'package:workmate/ui/theme.dart';
+import 'package:workmate/ui/wm_look.dart';
 import 'package:workmate/workplan/workplan_services.dart';
 
 import '../attendance/fakes.dart';
@@ -167,12 +168,12 @@ void main() {
       expect(tester.getTopLeft(find.byType(EasyHomeScreen)).dy, 40);
       final title = find.descendant(of: find.byType(EasyHomeScreen), matching: find.text('Requests'));
       final at = tester.getTopLeft(title);
-      final style = tester.widget<Text>(title).style!;
+      final style = tester.widget<Text>(title).style;
       await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Profile')));
       await tester.pumpAndSettle();
       final other = find.descendant(of: find.byType(ProfileScreen), matching: find.text('Profile'));
       expect(at, tester.getTopLeft(other));
-      expect((style.fontSize, style.fontWeight, style.color), (tester.widget<Text>(other).style!.fontSize, tester.widget<Text>(other).style!.fontWeight, null));
+      expect(style, tester.widget<Text>(other).style);
     });
 
     testWidgets("switch off: today's Requests screen, unchanged", (tester) async {
@@ -180,6 +181,8 @@ void main() {
       await openRequestsTab(tester);
       expect(find.byType(RequestsScreen), findsOneWidget);
       expect(find.byType(EasyHomeScreen), findsNothing);
+      expect(tester.widget<Text>(find.descendant(of: find.byType(RequestsScreen), matching: find.text('Requests'))).style, WmLook.pageTitle,
+          reason: 'one title for every tab');
       statusBar(tester, 40);
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.byType(RequestsScreen)).dy, 40);

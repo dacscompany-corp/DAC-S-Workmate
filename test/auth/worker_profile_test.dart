@@ -27,18 +27,14 @@ void main() {
       expect(juan.workerIdLabel, 'W-0042');
       expect(const WorkerProfile(id: 'u').workerIdLabel, '--');
     });
-    test('initials, first name and position line', () {
+    test('initials and first name', () {
       expect(juan.initials, 'JD');
       expect(juan.firstName, 'Juan');
-      expect(juan.positionAndId, 'Mason · W-0042');
     });
     test('falls back to the email, then "Worker"', () {
       expect(const WorkerProfile(id: 'u', email: 'pedro@x.com').firstName, 'pedro');
       expect(const WorkerProfile(id: 'u').firstName, 'Worker');
       expect(const WorkerProfile(id: 'u', email: 'pedro@x.com').initials, 'P');
-    });
-    test('blank position is left out', () {
-      expect(const WorkerProfile(id: 'u', position: '  ', workerNo: 7).positionAndId, 'W-0007');
     });
   });
 
