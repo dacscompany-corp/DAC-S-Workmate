@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle, Uint8List;
 
 import '../../attendance/ui/attendance_copy.dart' show Bilingual;
 import '../../ui/theme.dart';
@@ -103,5 +104,21 @@ class _NoteDialogState extends State<_NoteDialog> {
             child: Text(widget.action),
           ),
         ],
+      );
+}
+
+/// A receipt's photo, as large as the phone.
+class ReceiptPhotoPage extends StatelessWidget {
+  const ReceiptPhotoPage(this.bytes, {super.key});
+  final Uint8List bytes;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: phoneStrips(dark: true, bottom: WmColors.viewerBackdrop),
+        child: Scaffold(
+          backgroundColor: WmColors.viewerBackdrop,
+          appBar: AppBar(backgroundColor: WmColors.viewerBackdrop, foregroundColor: Colors.white),
+          body: InteractiveViewer(child: Center(child: Image.memory(bytes))),
+        ),
       );
 }

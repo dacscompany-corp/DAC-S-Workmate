@@ -57,7 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final small = failure != null || MediaQuery.viewInsetsOf(context).bottom > 0;
     final top = MediaQuery.paddingOf(context).top;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: phoneStrips(dark: true),
       child: Scaffold(
         backgroundColor: Colors.white,
         body: ListView(padding: EdgeInsets.zero, children: [

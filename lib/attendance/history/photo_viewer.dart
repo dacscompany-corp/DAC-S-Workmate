@@ -11,7 +11,8 @@ class PhotoViewer extends StatelessWidget {
   final String caption;
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(value: SystemUiOverlayStyle.light, child: _page(context));
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+      value: phoneStrips(dark: true, bottom: WmColors.viewerBackdrop), child: _page(context));
 
   Widget _page(BuildContext context) => Scaffold(
         backgroundColor: WmColors.viewerBackdrop,

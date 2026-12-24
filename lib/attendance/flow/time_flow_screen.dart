@@ -152,7 +152,7 @@ class _TimeFlowScreenState extends State<TimeFlowScreen> {
               ),
             );
             return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+              value: dark ? phoneStrips(dark: true, bottom: WmColors.previewBackdrop) : phoneStrips(),
               child: Scaffold(
                 backgroundColor: dark ? WmColors.previewBackdrop : Colors.white,
                 body: SafeArea(

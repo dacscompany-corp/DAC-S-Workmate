@@ -20,7 +20,7 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(
       theme: workMateTheme(),
-      builder: darkPhoneIcons,
+      builder: withPhoneStrips,
       home: TimeFlowScreen(
         controller: c, cameraStep: (_, _) => const SizedBox(), onFinished: () {}, onCancelled: (_) {}, openSettings: (_) {},
       ),
@@ -30,6 +30,7 @@ void main() {
     c.confirmProject();
     await tester.pumpAndSettle();
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light, reason: "the phone's icons on the dark camera page");
+    expect(SystemChrome.latestStyle?.systemNavigationBarColor, WmColors.previewBackdrop);
     for (var i = 0; i < 3; i++) {
       await c.photoTaken('/nope/raw.jpg', DateTime.parse('2026-08-19T09:00:00Z'), mirrored: false);
     }

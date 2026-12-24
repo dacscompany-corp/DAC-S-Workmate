@@ -178,7 +178,7 @@ class _WorkMateAppState extends State<WorkMateApp> with WidgetsBindingObserver {
         title: "DAC'S WorkMate",
         debugShowCheckedModeBanner: false,
         theme: workMateTheme(),
-        builder: darkPhoneIcons,
+        builder: withPhoneStrips,
         home: ListenableBuilder(
           listenable: widget.controller,
           builder: (context, _) {

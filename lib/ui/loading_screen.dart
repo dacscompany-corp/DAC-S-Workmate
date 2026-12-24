@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'theme.dart';
 import 'wm_build_art.dart';
 
 /// Shown while WorkMate checks the account at start-up ("The house builds as
@@ -34,7 +35,7 @@ class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProvider
     const mono = TextStyle(
         fontFamily: 'IBM Plex Mono', fontWeight: FontWeight.w700, fontSize: 11, letterSpacing: 1.2, color: WmArtColors.greyOnDark);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: phoneStrips(dark: true, bottom: WmArtColors.night),
       child: Scaffold(
         backgroundColor: WmArtColors.night,
         body: SafeArea(

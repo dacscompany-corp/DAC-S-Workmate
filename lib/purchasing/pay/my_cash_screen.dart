@@ -399,11 +399,7 @@ class _Thumb extends StatelessWidget {
                 ? const Icon(Icons.image_outlined)
                 : GestureDetector(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => Scaffold(
-                        backgroundColor: WmColors.viewerBackdrop,
-                        appBar: AppBar(backgroundColor: WmColors.viewerBackdrop, foregroundColor: Colors.white),
-                        body: InteractiveViewer(child: Center(child: Image.memory(bytes))),
-                      ),
+                      builder: (_) => ReceiptPhotoPage(bytes),
                     )),
                     child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.memory(bytes, fit: BoxFit.cover)),
                   ),

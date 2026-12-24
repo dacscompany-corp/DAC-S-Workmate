@@ -337,11 +337,7 @@ class _Receipt extends StatelessWidget {
                   ? const ColoredBox(color: WmColors.inert, child: Icon(Icons.receipt_long))
                   : GestureDetector(
                       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => Scaffold(
-                          backgroundColor: WmColors.viewerBackdrop,
-                          appBar: AppBar(backgroundColor: WmColors.viewerBackdrop, foregroundColor: Colors.white),
-                          body: InteractiveViewer(child: Center(child: Image.memory(bytes))),
-                        ),
+                        builder: (_) => ReceiptPhotoPage(bytes),
                       )),
                       child: Image.memory(bytes, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.receipt_long)),
                     ),

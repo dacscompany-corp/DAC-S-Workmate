@@ -90,9 +90,22 @@ ThemeData workMateTheme() => ThemeData(
 
 const monoLabel = TextStyle(fontFamily: 'IBM Plex Mono', fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.2, color: WmColors.textMeta);
 
-/// The app's frame ([MaterialApp.builder]): the phone's own clock and signal
-/// icons are dark on our light pages. A page with a dark top asks for light ones
-/// itself. Flutter keeps the last colour asked for, so without this the loading
-/// screen's white icons would stay on every page after it.
-Widget darkPhoneIcons(BuildContext context, Widget? child) =>
-    AnnotatedRegion<SystemUiOverlayStyle>(value: SystemUiOverlayStyle.dark, child: child!);
+/// The two strips the phone draws around a page. Above: its clock and signal
+/// icons, over the page's own colour (left alone, Android puts grey there).
+/// Below: its home bar, over [bottom], the colour the page ends in (left alone,
+/// black). [dark] is a page with a dark top: the icons are light.
+SystemUiOverlayStyle phoneStrips({bool dark = false, Color bottom = Colors.white}) {
+  final icons = dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+  return icons.copyWith(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: bottom,
+    systemNavigationBarIconBrightness:
+        ThemeData.estimateBrightnessForColor(bottom) == Brightness.dark ? Brightness.light : Brightness.dark,
+  );
+}
+
+/// The app's frame ([MaterialApp.builder]): the strips of our light pages. A
+/// page with a dark top asks for its own. Flutter keeps the last ones asked for,
+/// so without this the loading screen's would stay on every page after it.
+Widget withPhoneStrips(BuildContext context, Widget? child) =>
+    AnnotatedRegion<SystemUiOverlayStyle>(value: phoneStrips(), child: child!);

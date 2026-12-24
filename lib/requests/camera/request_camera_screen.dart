@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../attendance/domain/attendance_failure.dart';
@@ -112,7 +113,10 @@ class _RequestCameraScreenState extends State<RequestCameraScreen> with WidgetsB
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+      value: phoneStrips(dark: true, bottom: WmColors.previewBackdrop), child: _page(context));
+
+  Widget _page(BuildContext context) {
     final camera = _camera;
     final ready = camera != null && camera.value.isInitialized;
     return Scaffold(
