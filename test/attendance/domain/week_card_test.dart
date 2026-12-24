@@ -140,4 +140,13 @@ void main() {
     expect([for (final d in view([ok, ok, ok, missed, missed], today: 15).days) d.label], ['Mon', 'Tue', 'Wed', 'Today', 'Fri', 'Sat']);
     expect([for (final d in view([ok, ok, ok, missed, missed], today: 15).days) d.isToday], [false, false, false, true, false, false]);
   });
+
+  test("a day worked on the phone that the office has not received is not a missed day, and does not lose the week", () {
+    final v = view([ok, missed, missed, missed, missed], today: 14, worked: [12, 13]);
+    expect(v.days[1].dot, WeekDot.worked);
+    expect(v.line, 'The office is still checking this week.');
+    expect(view([ok, missed, missed, missed, missed], today: 14, worked: [12]).line, 'No weekly reward this week.');
+    expect(view([RewardDayStatus.late, missed, missed, missed, missed], today: 14, worked: [12, 13]).line, 'No weekly reward this week.',
+        reason: 'the late day loses it whatever the office receives');
+  });
 }

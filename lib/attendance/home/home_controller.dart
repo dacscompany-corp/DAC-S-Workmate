@@ -169,7 +169,12 @@ class HomeController extends ChangeNotifier {
       _week = weekStrip(answer.records, today);
       _notify();
     } catch (_) {
-      // The strip is a glance; six empty cells until it can be read.
+      // The week is a glance; six empty cells until it can be read. Last
+      // week's days must not stand in for it.
+      if (_week.isNotEmpty && _week.first.date != range.start) {
+        _week = const [];
+        _notify();
+      }
     }
   }
 

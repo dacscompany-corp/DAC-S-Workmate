@@ -147,4 +147,22 @@ void main() {
     await settle();
     expect(scheduler.sendNows, 1);
   });
+
+  test("last week's days do not become this week's when the new week cannot be read", () async {
+    var clock = DateTime.parse('2026-08-22T02:00:00Z'); // Saturday
+    attendance.historyRecords = [
+      for (final d in [17, 18, 19, 20, 21, 22]) AttendanceRecord(id: '$d', workDate: '2026-08-$d', status: AttendanceStatus.complete),
+    ];
+    final c = HomeController(attendance: attendance, scheduler: scheduler, now: () => clock);
+    await c.refresh();
+    await settle();
+    expect(c.week.map((d) => d.worked), everyElement(isTrue));
+    clock = DateTime.parse('2026-08-24T01:00:00Z'); // Monday, no signal
+    attendance.historyError = const SocketException('down');
+    await c.refresh();
+    await settle();
+    expect(c.week.first.date, DateTime.utc(2026, 8, 24));
+    expect(c.week.first.isToday, isTrue);
+    expect(c.week.map((d) => d.worked), everyElement(isFalse));
+  });
 }

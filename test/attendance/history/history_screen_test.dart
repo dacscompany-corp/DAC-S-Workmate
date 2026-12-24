@@ -328,16 +328,33 @@ void main() {
     expect(find.textContaining('You worked', findRichText: true), findsNothing);
   });
 
-  testWidgets('a day an admin closed keeps its pill and claims no hours', (tester) async {
-    attendance.historyRecords = [
-      AttendanceRecord(id: 'x', workDate: '2026-08-24', status: AttendanceStatus.abandoned, timeInAt: DateTime.parse('2026-08-24T00:00:00Z'), totalMinutes: 0),
-    ];
-    await show(tester);
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const Key('day-sheet')), matching: find.text('Not closed')), findsOneWidget);
-    expect(find.textContaining('You worked', findRichText: true), findsNothing);
-  });
+  /// Monday the 24th, two days ago, with a Time In and no Time Out.
+  AttendanceRecord noOut(AttendanceStatus status) =>
+      AttendanceRecord(id: 'x', workDate: '2026-08-24', status: status, timeInAt: DateTime.parse('2026-08-24T00:00:00Z'), totalMinutes: 0);
+
+  for (final status in [AttendanceStatus.abandoned, AttendanceStatus.working]) {
+    testWidgets('an earlier day without a Time Out (${status.name}) says so everywhere, and never "Not yet"', (tester) async {
+      attendance.historyRecords = [noOut(status)];
+      await show(tester);
+      expect(inCard(find.text('No Time Out')), findsOneWidget);
+      expect(inCard(find.text('None')), findsOneWidget);
+      expect(find.text('Not yet'), findsNothing);
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const Key('day-sheet'));
+      expect(find.descendant(of: sheet, matching: find.text('No Time Out')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('None')), findsOneWidget);
+      expect(find.descendant(of: sheet, matching: find.text('Not yet')), findsNothing);
+      expect(find.textContaining('You worked', findRichText: true), findsNothing);
+      await tester.tap(find.byKey(const Key('wm-sheet-close')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('span-month')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cal-24-noTimeOut')), findsOneWidget);
+      expect(find.text('No Time Out'), findsOneWidget, reason: 'the key to the colours');
+      expect(find.bySemanticsLabel('Monday, 24 August, no Time Out'), findsOneWidget);
+    });
+  }
 
   testWidgets('a photo that has a link can be opened full screen', (tester) async {
     attendance.historyRecords = [closedDay(inPhoto: 'in.jpg')];

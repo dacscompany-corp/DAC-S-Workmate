@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import '../../ui/theme.dart';
 import '../domain/attendance_record.dart';
@@ -150,32 +151,35 @@ class _TimeFlowScreenState extends State<TimeFlowScreen> {
                 canShoot: !c.takesWorkPhotos || c.canAddWorkPhoto,
               ),
             );
-            return Scaffold(
-              backgroundColor: dark ? WmColors.previewBackdrop : Colors.white,
-              body: SafeArea(
-                child: Column(children: [
-                  FlowHeader(
-                    direction: c.direction,
-                    step: c.stepNumber,
-                    totalSteps: c.totalSteps,
-                    title: title,
-                    subtitle: subtitle,
-                    dark: dark,
-                    onBack: _back,
-                  ),
-                  Expanded(
-                    child: switch (c.step) {
-                      FlowStep.pickProject => _ProjectStep(controller: c),
-                      FlowStep.takePhoto when c.takesWorkPhotos =>
-                        Column(children: [Expanded(child: camera), _WorkPhotoStrip(controller: c)]),
-                      FlowStep.takePhoto => camera,
-                      FlowStep.checkPhoto => _CheckStep(controller: c),
-                      FlowStep.describe =>
-                        _DescribeStep(controller: c, note: _note, onToggleChip: _toggleChip, openSettings: widget.openSettings),
-                      FlowStep.confirmed => const SizedBox.shrink(),
-                    },
-                  ),
-                ]),
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+              child: Scaffold(
+                backgroundColor: dark ? WmColors.previewBackdrop : Colors.white,
+                body: SafeArea(
+                  child: Column(children: [
+                    FlowHeader(
+                      direction: c.direction,
+                      step: c.stepNumber,
+                      totalSteps: c.totalSteps,
+                      title: title,
+                      subtitle: subtitle,
+                      dark: dark,
+                      onBack: _back,
+                    ),
+                    Expanded(
+                      child: switch (c.step) {
+                        FlowStep.pickProject => _ProjectStep(controller: c),
+                        FlowStep.takePhoto when c.takesWorkPhotos =>
+                          Column(children: [Expanded(child: camera), _WorkPhotoStrip(controller: c)]),
+                        FlowStep.takePhoto => camera,
+                        FlowStep.checkPhoto => _CheckStep(controller: c),
+                        FlowStep.describe =>
+                          _DescribeStep(controller: c, note: _note, onToggleChip: _toggleChip, openSettings: widget.openSettings),
+                        FlowStep.confirmed => const SizedBox.shrink(),
+                      },
+                    ),
+                  ]),
+                ),
               ),
             );
           },

@@ -45,6 +45,8 @@ class WeekCardView {
   final List<({String label, WeekDot dot, bool isToday})> days;
 }
 
+const _checking = 'The office is still checking this week.';
+
 const _names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /// [week] is Monday to Saturday, from the phone and the history; [reward] is
@@ -78,14 +80,22 @@ WeekCardView weekCardView({
   // has yet to receive it.
   final workedToday = week.any((c) => c.isToday && c.worked);
   final left = [for (final r in reward) if (r.state == RewardCellState.pending && !(r.isToday && workedToday)) r];
+  // Worked on the phone, but the office has not received it: not yet lost.
+  final arriving = {for (final c in week) if (c.worked) c.date};
+  final lost = reward.any((r) => switch (r.state) {
+        RewardCellState.late || RewardCellState.unverified => true,
+        RewardCellState.missing => !arriving.contains(r.date),
+        _ => false,
+      });
   final closed = reward.where((r) => r.state == RewardCellState.notRequired).length;
   return WeekCardView(
     title: '${summary.onTimeDays} of ${summary.requiredDays} days on time',
     line: switch (summary.status) {
       RewardStatus.qualified => amount == null ? 'You get the weekly reward.' : 'You get the weekly reward: ${pesos(amount)}.',
-      RewardStatus.disqualified => 'No weekly reward this week.',
+      RewardStatus.disqualified when lost => 'No weekly reward this week.',
+      RewardStatus.disqualified => _checking,
       RewardStatus.inProgress =>
-        left.isEmpty ? 'The office is still checking this week.' : 'Be on time ${_when(left)} to get the weekly reward.',
+        left.isEmpty ? _checking : 'Be on time ${_when(left)} to get the weekly reward.',
     },
     note: summary.unverifiedDays > 0 ? rewardUnverifiedNote : null,
     houseParts: (summary.onTimeDays + closed).clamp(0, 5),
@@ -96,7 +106,8 @@ WeekCardView weekCardView({
 WeekDot _dot(WeekDayCell c, RewardCellState? reward) => switch (reward) {
       RewardCellState.onTime => WeekDot.onTime,
       RewardCellState.late => WeekDot.late,
-      RewardCellState.missing => WeekDot.missing,
+      // The phone knows it was worked: the record is still on its way.
+      RewardCellState.missing when !c.worked => WeekDot.missing,
       RewardCellState.unverified => WeekDot.unverified,
       RewardCellState.notRequired when !c.worked => WeekDot.closed,
       _ when c.worked => WeekDot.worked,

@@ -8,10 +8,11 @@ import '../domain/history.dart';
 import '../domain/work_date.dart';
 import '../ui/formats.dart';
 
-enum _Mark { worked, missing, today, ahead, empty }
+enum _Mark { worked, noTimeOut, missing, today, ahead, empty }
 
-/// The month of [today] as a calendar: worked days solid green, days without a
-/// record ([missing]) in a red dashed box, today in a green ring. A day with a
+/// The month of [today] as a calendar: worked days solid green, a day without
+/// a Time Out brown (it adds no hours), days without a record ([missing]) in a
+/// red dashed box, today in a green ring. A day with a
 /// record opens; the others only show.
 class MonthCalendar extends StatelessWidget {
   const MonthCalendar({super.key, required this.today, required this.days, required this.missing, required this.onOpen});
@@ -34,6 +35,8 @@ class MonthCalendar extends StatelessWidget {
     final before = first.weekday - DateTime.monday;
     final weeks = ((before + length) / 7).ceil();
 
+    bool noTimeOut(HistoryDay d) => d.date != today && d.record != null && endedWithoutTimeOut(d.record!, today);
+
     Widget cell(int slot) {
       final number = slot - before + 1;
       if (number < 1 || number > length) return const SizedBox.shrink();
@@ -43,7 +46,7 @@ class MonthCalendar extends StatelessWidget {
       final mark = date == today
           ? _Mark.today
           : open
-              ? _Mark.worked
+              ? (noTimeOut(day!) ? _Mark.noTimeOut : _Mark.worked)
               : missed.contains(isoDate(date))
                   ? _Mark.missing
                   : date.isAfter(today)
@@ -76,6 +79,7 @@ class MonthCalendar extends StatelessWidget {
           child: ExcludeSemantics(
             child: Wrap(spacing: 18, runSpacing: 8, children: [
               const _Key(_Mark.worked, 'Worked'),
+              if (days.any(noTimeOut)) const _Key(_Mark.noTimeOut, 'No Time Out'),
               if (missing.isNotEmpty) const _Key(_Mark.missing, 'No record'),
               const _Key(_Mark.today, 'Today'),
             ]),
@@ -96,6 +100,7 @@ class _Cell extends StatelessWidget {
   Widget build(BuildContext context) {
     final (words, ink, weight) = switch (mark) {
       _Mark.worked => (', worked', Colors.white, FontWeight.w700),
+      _Mark.noTimeOut => (', no Time Out', WmColors.brownDeep, FontWeight.w700),
       _Mark.missing => (', no record', WmColors.danger, FontWeight.w800),
       _Mark.today => (', today', WmColors.green, FontWeight.w800),
       _Mark.ahead => ('', WmColors.textMuted, FontWeight.w400),
@@ -119,14 +124,19 @@ class _Cell extends StatelessWidget {
             child: _Box(
               mark: mark,
               radius: 14,
-              child: Text('${date.day}',
-                  style: WmLook.body.copyWith(
-                    fontSize: 18,
-                    height: 1.1,
-                    fontWeight: weight,
-                    color: ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  )),
+              // It shrinks rather than break: half of a "30" reads as a 3.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('${date.day}',
+                    maxLines: 1,
+                    style: WmLook.body.copyWith(
+                      fontSize: 18,
+                      height: 1.1,
+                      fontWeight: weight,
+                      color: ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    )),
+              ),
             ),
           ),
         ),
@@ -148,8 +158,16 @@ class _Box extends StatelessWidget {
         child: Container(
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: mark == _Mark.worked ? WmColors.green : null,
-            border: mark == _Mark.today ? Border.all(color: WmColors.green, width: 3) : null,
+            color: switch (mark) {
+              _Mark.worked => WmColors.green,
+              _Mark.noTimeOut => WmColors.brownTint,
+              _ => null,
+            },
+            border: switch (mark) {
+              _Mark.today => Border.all(color: WmColors.green, width: 3),
+              _Mark.noTimeOut => Border.all(color: WmColors.brownLight, width: 2),
+              _ => null,
+            },
             borderRadius: BorderRadius.circular(radius),
           ),
           child: child,

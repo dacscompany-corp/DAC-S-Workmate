@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 /// Colours and type from DACS Attendance (ui/theme/Color.kt), so the two
 /// apps look like one company while workers switch over.
@@ -88,3 +89,10 @@ ThemeData workMateTheme() => ThemeData(
     );
 
 const monoLabel = TextStyle(fontFamily: 'IBM Plex Mono', fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.2, color: WmColors.textMeta);
+
+/// The app's frame ([MaterialApp.builder]): the phone's own clock and signal
+/// icons are dark on our light pages. A page with a dark top asks for light ones
+/// itself. Flutter keeps the last colour asked for, so without this the loading
+/// screen's white icons would stay on every page after it.
+Widget darkPhoneIcons(BuildContext context, Widget? child) =>
+    AnnotatedRegion<SystemUiOverlayStyle>(value: SystemUiOverlayStyle.dark, child: child!);

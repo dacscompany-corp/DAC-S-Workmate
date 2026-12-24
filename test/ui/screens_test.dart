@@ -94,8 +94,8 @@ void main() {
     expect(accepted, 1);
   });
 
-  AttendanceServices fakeServices() => AttendanceServices(
-        attendance: FakeAttendance(),
+  AttendanceServices fakeServices([FakeAttendance? attendance]) => AttendanceServices(
+        attendance: attendance ?? FakeAttendance(),
         device: FakeDevice(),
         scheduler: FakeScheduler(),
         trustedNow: () async => null,
@@ -104,14 +104,14 @@ void main() {
         cameraStep: (context, args) => const Text('camera'),
       );
 
-  Future<void> showShell(WidgetTester tester, {StartFlowInbox? inbox}) async {
+  Future<void> showShell(WidgetTester tester, {StartFlowInbox? inbox, FakeAttendance? attendance}) async {
     useTallPhone(tester);
     await tester.pumpWidget(wrap(HomeShell(
       startRequests: inbox,
       worker: const WorkerProfile(id: 'u1', displayName: 'Juan dela Cruz', position: 'Mason', workerNo: 42),
       versionName: '0.2.0',
       onSignOut: () async {},
-      services: fakeServices(),
+      services: fakeServices(attendance),
       account: AccountServices(changePassword: (_) async {}, termsAcceptedAt: () async => null),
     )));
     await tester.pumpAndSettle();
@@ -169,6 +169,18 @@ void main() {
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     expect(find.text('My attendance'), findsOneWidget);
+  });
+
+  testWidgets('back in the app on the History tab, the days are read again: yesterday must not stay "Today"', (tester) async {
+    final attendance = FakeAttendance();
+    await showShell(tester, attendance: attendance);
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    final before = attendance.historyCalls.length;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(attendance.historyCalls.length, before + 2, reason: "Home's week, and History itself");
   });
 
   testWidgets('Profile keeps Log out and the version', (tester) async {

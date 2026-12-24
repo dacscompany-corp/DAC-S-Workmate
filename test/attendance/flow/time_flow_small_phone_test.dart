@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChrome;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workmate/attendance/domain/work_date.dart';
 import 'package:workmate/attendance/flow/time_flow_controller.dart';
@@ -19,6 +20,7 @@ void main() {
     );
     await tester.pumpWidget(MaterialApp(
       theme: workMateTheme(),
+      builder: darkPhoneIcons,
       home: TimeFlowScreen(
         controller: c, cameraStep: (_, _) => const SizedBox(), onFinished: () {}, onCancelled: (_) {}, openSettings: (_) {},
       ),
@@ -26,12 +28,15 @@ void main() {
     await c.loadProjects();
     c.selectProject(abc.key);
     c.confirmProject();
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light, reason: "the phone's icons on the dark camera page");
     for (var i = 0; i < 3; i++) {
       await c.photoTaken('/nope/raw.jpg', DateTime.parse('2026-08-19T09:00:00Z'), mirrored: false);
     }
     c.confirmWorkPhotos();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     final submit = find.byKey(const Key('submit'));
     expect(tester.getBottomLeft(submit).dy, lessThanOrEqualTo(640));
 

@@ -425,6 +425,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _tools?.refresh();
       _agreements?.refresh();
       _teamScopes?.refresh();
+      if (_tab == _Tab.history) _history.refresh();
       final s = _toolSubmitter;
       if (s != null && s.blocked) unawaited(s.checkAll());
       _prompt?.check();

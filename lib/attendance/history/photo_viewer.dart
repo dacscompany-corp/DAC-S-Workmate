@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import '../../ui/theme.dart';
 
@@ -10,7 +11,9 @@ class PhotoViewer extends StatelessWidget {
   final String caption;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(value: SystemUiOverlayStyle.light, child: _page(context));
+
+  Widget _page(BuildContext context) => Scaffold(
         backgroundColor: WmColors.viewerBackdrop,
         body: SafeArea(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

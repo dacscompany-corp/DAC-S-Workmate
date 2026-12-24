@@ -54,6 +54,11 @@ List<DateTime> missingDays({required List<HistoryDay> days, required DateTime to
   ];
 }
 
+/// The day is over and has no Time Out: the office closed it, or it is an
+/// earlier day the worker never closed. No Time Out is still to come.
+bool endedWithoutTimeOut(AttendanceRecord r, DateTime today) =>
+    r.status == AttendanceStatus.abandoned || (r.status == AttendanceStatus.working && r.workDate != isoDate(today));
+
 class HistorySummary {
   const HistorySummary({required this.daysWorked, required this.totalMinutes});
   final int daysWorked;

@@ -31,7 +31,13 @@ class HistoryScreen extends StatelessWidget {
         builder: (context, _) {
           final c = controller;
           final failure = c.failure;
-          void open(HistoryDay d) => showDaySheet(context, heading: longDay(d.date), record: d.record!, photoUrl: photoUrl);
+          void open(HistoryDay d) => showDaySheet(
+                context,
+                heading: longDay(d.date),
+                record: d.record!,
+                noTimeOut: endedWithoutTimeOut(d.record!, c.today),
+                photoUrl: photoUrl,
+              );
           return RefreshIndicator(
             onRefresh: c.refresh,
             child: ListView(
@@ -83,6 +89,7 @@ class HistoryScreen extends StatelessWidget {
                           child: _DayRow(
                             day: day,
                             isToday: day.date == c.today,
+                            noTimeOut: day.record != null && endedWithoutTimeOut(day.record!, c.today),
                             fromServer: c.fromServer,
                             onOpen: day.record == null ? null : () => open(day),
                           ),
@@ -127,9 +134,10 @@ class _Totals extends StatelessWidget {
 /// One day of the week: its date block, In and Out, its hours. A day without
 /// a record is a quiet filled row: it reads as a gap in the list.
 class _DayRow extends StatelessWidget {
-  const _DayRow({required this.day, required this.isToday, required this.fromServer, required this.onOpen});
+  const _DayRow({required this.day, required this.isToday, required this.noTimeOut, required this.fromServer, required this.onOpen});
   final HistoryDay day;
   final bool isToday;
+  final bool noTimeOut;
   final bool fromServer;
   final VoidCallback? onOpen;
 
@@ -179,12 +187,18 @@ class _DayRow extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    _Leg(label: 'In', icon: Icons.login, accent: WmColors.green, time: record.timeInAt),
-                    const SizedBox(height: 6),
-                    _Leg(label: 'Out', icon: Icons.logout, accent: WmColors.brownDeep, time: record.timeOutAt),
-                  ]),
-                  Wrap(spacing: 6, runSpacing: 6, children: dayPills(record)),
+                  // The largest letters shrink the two lines together: a time
+                  // without its AM or PM is a wrong time.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _Leg(label: 'In', icon: Icons.login, accent: WmColors.green, time: record.timeInAt),
+                      const SizedBox(height: 6),
+                      _Leg(label: 'Out', icon: Icons.logout, accent: WmColors.brownDeep, time: record.timeOutAt, none: noTimeOut),
+                    ]),
+                  ),
+                  Wrap(spacing: 6, runSpacing: 6, children: dayPills(record, noTimeOut: noTimeOut)),
                 ],
               ),
             ),
@@ -221,20 +235,24 @@ class _DateBlock extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(isToday ? 'Today' : shortWeekday(date), style: WmLook.small.copyWith(height: 1.1, fontWeight: FontWeight.w700, color: ink)),
         ),
-        Text('${date.day}', style: WmLook.sectionTitle.copyWith(fontSize: 26, height: 1.05, color: ink)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text('${date.day}', maxLines: 1, style: WmLook.sectionTitle.copyWith(fontSize: 26, height: 1.05, color: ink)),
+        ),
       ]),
     );
   }
 }
 
-/// "In 7:02 AM", or "Out Not yet".
+/// "In 7:02 AM", "Out Not yet", or "Out None" when none is to come.
 class _Leg extends StatelessWidget {
-  const _Leg({required this.label, required this.icon, required this.accent, required this.time});
+  const _Leg({required this.label, required this.icon, required this.accent, required this.time, this.none = false});
 
   final String label;
   final IconData icon;
   final Color accent;
   final DateTime? time;
+  final bool none;
 
   @override
   Widget build(BuildContext context) {
@@ -245,7 +263,7 @@ class _Leg extends StatelessWidget {
       const SizedBox(width: 6),
       SizedBox(width: MediaQuery.textScalerOf(context).scale(35), child: Text(label, style: soft)),
       Text(
-        t != null ? clockTime(t) : 'Not yet',
+        t != null ? clockTime(t) : (none ? 'None' : 'Not yet'),
         style: t != null
             ? soft.copyWith(fontWeight: FontWeight.w700, color: WmColors.text, fontFeatures: const [FontFeature.tabularFigures()])
             : soft,

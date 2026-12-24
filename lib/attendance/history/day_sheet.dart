@@ -11,13 +11,13 @@ import 'photo_viewer.dart';
 
 /// The pills of one recorded day: "Not sent yet" while it is still on the
 /// phone, then its hours when finished (unless the sheet says them in words),
-/// "Working" while open, or "Not closed" when an admin closed it without a
-/// Time Out.
-List<Widget> dayPills(AttendanceRecord r, {bool hours = true}) => [
+/// "Working" while open, or "No Time Out" when the day ended without one
+/// ([noTimeOut], see [endedWithoutTimeOut]).
+List<Widget> dayPills(AttendanceRecord r, {required bool noTimeOut, bool hours = true}) => [
       if (r.pending) const WmPill.brown('Not sent yet'),
       ...switch (r.status) {
+        _ when noTimeOut => const [WmPill.brown('No Time Out')],
         AttendanceStatus.working => const [WmPill.green('Working')],
-        AttendanceStatus.abandoned => const [WmPill.brown('Not closed')],
         _ when hours && r.totalMinutes != null => [WmPill.green(formatMinutes(r.totalMinutes))],
         _ => const <Widget>[],
       },
@@ -37,23 +37,33 @@ String? dayPlace(AttendanceRecord r) {
 }
 
 /// Opens one recorded day (redesign Phase 4 spec §4).
-Future<void> showDaySheet(BuildContext context, {required String heading, required AttendanceRecord record, required PhotoUrl photoUrl}) =>
-    showWmSheet<void>(context, builder: (_) => DaySheet(heading: heading, record: record, photoUrl: photoUrl));
+Future<void> showDaySheet(
+  BuildContext context, {
+  required String heading,
+  required AttendanceRecord record,
+  required bool noTimeOut,
+  required PhotoUrl photoUrl,
+}) =>
+    showWmSheet<void>(context, builder: (_) => DaySheet(heading: heading, record: record, noTimeOut: noTimeOut, photoUrl: photoUrl));
 
 /// One day as a swipe-down sheet: its hours, Time In and Time Out side by side,
 /// each with its photo large, the place, then the other photos of the work. The
 /// photo links are asked for here, when the day is opened — never for the list.
 class DaySheet extends StatelessWidget {
-  const DaySheet({super.key, required this.heading, required this.record, required this.photoUrl});
+  const DaySheet({super.key, required this.heading, required this.record, required this.noTimeOut, required this.photoUrl});
 
   final String heading;
   final AttendanceRecord record;
+
+  /// The day ended without a Time Out: none is to come.
+  final bool noTimeOut;
   final PhotoUrl photoUrl;
 
   @override
   Widget build(BuildContext context) {
     final r = record;
-    final pills = dayPills(r, hours: false);
+    final pills = dayPills(r, noTimeOut: noTimeOut, hours: false);
+    final noOut = noTimeOut ? 'None' : 'Not yet';
     final place = dayPlace(r);
     final extra = r.timeOutExtraPhotoPaths;
     return WmSheetFrame(
@@ -77,7 +87,7 @@ class DaySheet extends StatelessWidget {
           const SizedBox(height: 14),
         ],
         WmNameColumns(
-          names: [for (final t in [r.timeInAt, r.timeOutAt]) t == null ? 'Not yet' : clockTime(t)],
+          names: [for (final t in [r.timeInAt, r.timeOutAt]) t == null ? noOut : clockTime(t)],
           style: _PhotoCard.clock,
           gap: 12,
           inset: 15,
@@ -88,6 +98,7 @@ class DaySheet extends StatelessWidget {
                   icon: Icons.login,
                   accent: WmColors.green,
                   time: r.timeInAt,
+                  noTime: noOut,
                   path: r.timeInPhotoPath,
                   heading: heading,
                   photoUrl: photoUrl,
@@ -98,6 +109,7 @@ class DaySheet extends StatelessWidget {
                   icon: Icons.logout,
                   accent: WmColors.brownDeep,
                   time: r.timeOutAt,
+                  noTime: noOut,
                   path: r.timeOutPhotoPath,
                   heading: heading,
                   photoUrl: photoUrl,
@@ -218,6 +230,7 @@ class _PhotoCard extends StatefulWidget {
     required this.icon,
     required this.accent,
     required this.time,
+    required this.noTime,
     required this.path,
     required this.heading,
     required this.photoUrl,
@@ -230,6 +243,9 @@ class _PhotoCard extends StatefulWidget {
   final IconData icon;
   final Color accent;
   final DateTime? time;
+
+  /// In place of the time while there is none.
+  final String noTime;
   final String? path;
   final String heading;
   final PhotoUrl photoUrl;
@@ -304,7 +320,7 @@ class _PhotoCardState extends State<_PhotoCard> {
             ]),
             const SizedBox(height: 3),
             Text(
-              t != null ? clockTime(t) : 'Not yet',
+              t != null ? clockTime(t) : widget.noTime,
               maxLines: 1,
               style: t != null ? _PhotoCard.clock : _PhotoCard.clock.copyWith(color: WmColors.textMuted),
             ),

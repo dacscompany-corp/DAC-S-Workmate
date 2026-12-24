@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workmate/attendance/domain/attendance_record.dart';
 import 'package:workmate/attendance/history/history_controller.dart';
@@ -12,8 +13,8 @@ import '../fakes.dart';
 void main() {
   setUpAll(loadAppFonts);
 
-  Future<void> show(WidgetTester tester) async {
-    useSmallPhone(tester);
+  Future<void> show(WidgetTester tester, {double letters = 1.3}) async {
+    useSmallPhone(tester, letters: letters);
     final attendance = FakeAttendance()
       ..historyRecords = [
         AttendanceRecord(id: '23', workDate: '2026-09-23', status: AttendanceStatus.working, timeInAt: DateTime.parse('2026-09-23T02:45:00Z'), pending: true),
@@ -74,5 +75,27 @@ void main() {
     await tester.scrollUntilVisible(find.text('Photos of your work'), 200, scrollable: sheet);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  /// The whole text is on one line: a "30" broken in two would read as a "3".
+  void expectOneLine(WidgetTester tester, Finder text) {
+    final p = tester.renderObject<RenderParagraph>(text);
+    expect(p.getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(p.size.width + .5), reason: p.text.toPlainText());
+  }
+
+  testWidgets('the largest letters Android has (2.0): every date and time stays whole', (tester) async {
+    await show(tester, letters: 2);
+    await toTheEnd(tester, find.byKey(const Key('day-2026-09-22')));
+    final row = find.byKey(const Key('day-2026-09-22'));
+    for (final text in ['22', '10:45 AM', '10:59 PM']) {
+      expectOneLine(tester, find.descendant(of: row, matching: find.text(text)));
+    }
+    await tester.scrollUntilVisible(find.byKey(const Key('span-month')), -200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const Key('span-month')));
+    await tester.pumpAndSettle();
+    await toTheEnd(tester, find.byKey(const Key('missing-note')));
+    for (final (d, state) in [(22, 'worked'), (23, 'today'), (30, 'ahead')]) {
+      expectOneLine(tester, find.descendant(of: find.byKey(Key('cal-$d-$state'), skipOffstage: false), matching: find.text('$d', skipOffstage: false), skipOffstage: false));
+    }
   });
 }
