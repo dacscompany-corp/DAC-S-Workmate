@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../requests/domain/request_status.dart' show calendarDay;
+import '../attendance/ui/formats.dart' show longDay;
 import '../ui/theme.dart';
+import '../ui/wm_look.dart';
 import 'needs_you.dart';
 
 /// Rows shown before "Show N more" (owner decision, 11 Nov 2026).
 const needsYouShown = 5;
 
-/// Home's "Needs you" (redesign spec §5): one row per thing to do, each with
+/// Home's "Things to do" (redesign spec §5): one row per thing to do, each with
 /// its own button. Off Home while nothing is known; "all caught up" only
 /// once every source was read.
 class NeedsYouCard extends StatefulWidget {
@@ -47,20 +48,17 @@ class _NeedsYouCardState extends State<NeedsYouCard> {
         ),
     ];
     return Padding(
-      padding: const EdgeInsets.only(top: 24),
+      padding: const EdgeInsets.only(top: 22),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Text('NEEDS YOU', style: monoLabel),
-          if (rows.isNotEmpty) ...[const SizedBox(width: 8), _Count(rows.length)],
-        ]),
-        const SizedBox(height: 9),
-        Material(
-          color: Colors.white,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: WmColors.border)),
+        if (rows.isNotEmpty) ...[
+          WmSectionTitle('Things to do', trailing: _Count(rows.length)),
+          const SizedBox(height: 10),
+        ],
+        WmCard(
+          padding: EdgeInsets.zero,
           child: Column(children: [
             for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const Divider(height: 1, thickness: 1, color: WmColors.hairline),
+              if (i > 0) const Divider(height: 1, thickness: 1, color: WmColors.border),
               items[i],
             ],
           ]),
@@ -77,11 +75,11 @@ class _Count extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         key: const Key('needs-count'),
-        constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
         padding: const EdgeInsets.symmetric(horizontal: 6),
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: WmColors.danger, borderRadius: BorderRadius.circular(10)),
-        child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800, height: 1)),
+        decoration: BoxDecoration(color: WmColors.danger, borderRadius: BorderRadius.circular(13)),
+        child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800, height: 1)),
       );
 }
 
@@ -92,70 +90,55 @@ class _NeedsRowView extends StatelessWidget {
   final VoidCallback onTap;
 
   static IconData _icon(NeedsKind k) => switch (k) {
-        NeedsKind.read => Icons.fiber_new_outlined,
+        NeedsKind.read => Icons.menu_book_outlined,
         NeedsKind.check => Icons.fact_check_outlined,
         NeedsKind.finishDraft => Icons.edit_note,
         NeedsKind.notAccepted || NeedsKind.fixRequest || NeedsKind.toolUnresolved || NeedsKind.toolRecords => Icons.report_outlined,
       };
 
   @override
-  Widget build(BuildContext context) {
-    final fg = row.quiet ? WmColors.textSecondary : WmColors.danger;
-    final tint = row.quiet ? WmColors.inert : WmColors.dangerTint;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-        child: Row(children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-            child: Icon(_icon(row.kind), size: 20, color: fg),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(row.title,
-                  maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, height: 1.25)),
-              const SizedBox(height: 2),
-              Text(row.line, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
-            ]),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(color: WmColors.green, borderRadius: BorderRadius.circular(999)),
-            child: Text(row.action, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w800)),
-          ),
-        ]),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            WmIconTile(
+              _icon(row.kind),
+              bg: row.quiet ? WmColors.brownTint : WmColors.dangerTint,
+              fg: row.quiet ? WmColors.brownDeep : WmColors.danger,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(row.title,
+                    maxLines: 3, overflow: TextOverflow.ellipsis, style: WmLook.body.copyWith(fontWeight: FontWeight.w700, height: 1.25)),
+                const SizedBox(height: 2),
+                Text(row.line, style: WmLook.small),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            // The whole row is the button; this is the word on it.
+            Container(
+              constraints: const BoxConstraints(minHeight: 46),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(color: WmColors.green, borderRadius: BorderRadius.circular(15)),
+              child: Text(row.action, style: WmLook.body.copyWith(color: Colors.white, fontWeight: FontWeight.w700, height: 1.2)),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _CaughtUp extends StatelessWidget {
   const _CaughtUp();
 
   @override
-  Widget build(BuildContext context) => Padding(
-        key: const Key('needs-caught-up'),
-        padding: const EdgeInsets.all(16),
-        child: Row(children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: const BoxDecoration(color: WmColors.greenTint, shape: BoxShape.circle),
-            child: const Icon(Icons.done_all, size: 20, color: WmColors.green),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('You are all caught up', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              Text('Nothing needs you right now.', style: TextStyle(fontSize: 13, color: WmColors.textMuted)),
-            ]),
-          ),
-        ]),
+  Widget build(BuildContext context) => const WmRow(
+        key: Key('needs-caught-up'),
+        icon: Icons.done_all,
+        title: 'Nothing to do right now',
+        subtitle: 'You are all caught up.',
       );
 }
 
@@ -172,14 +155,14 @@ class _MoreRow extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: WmColors.green))),
+            Expanded(child: Text(label, style: WmLook.body.copyWith(fontWeight: FontWeight.w700, color: WmColors.green))),
             Icon(open ? Icons.expand_less : Icons.expand_more, color: WmColors.green),
           ]),
         ),
       );
 }
 
-/// The quiet line under "Needs you" (owner decision: kept on Home).
+/// The green line under "Things to do" (owner decision: kept on Home).
 class NextDeliveryLine extends StatelessWidget {
   const NextDeliveryLine({super.key, required this.iso});
 
@@ -187,16 +170,28 @@ class NextDeliveryLine extends StatelessWidget {
   final String iso;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) {
+    final date = DateTime.tryParse(iso);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Container(
         key: const Key('next-delivery'),
-        padding: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(color: WmColors.greenTint, borderRadius: BorderRadius.circular(18)),
         child: Row(children: [
-          const Icon(Icons.local_shipping_outlined, size: 18, color: WmColors.green),
-          const SizedBox(width: 8),
+          const Icon(Icons.local_shipping_outlined, size: 26, color: WmColors.greenDeep),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text('Next delivery ${calendarDay(iso)}',
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: WmColors.green)),
+            child: Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: 'Next delivery:', style: TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: ' ${date == null ? iso : longDay(date)}'),
+              ]),
+              style: WmLook.body.copyWith(color: WmColors.greenDeep),
+            ),
           ),
         ]),
-      );
+      ),
+    );
+  }
 }

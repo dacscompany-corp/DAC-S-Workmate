@@ -561,7 +561,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     ];
   }
 
-  /// "Needs you", the next delivery and the shortcuts; null when no module is on.
+  /// "Things to do", the next delivery and Team scopes; null when no module is on.
   Widget? _inbox() {
     final work = _work;
     final requests = _requests;
@@ -594,11 +594,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               statusColor: ts.needsSignal ? WmColors.textMuted : (ts.hasHold ? WmColors.brown : WmColors.green),
               onTap: () => showTeamScopesSheet(context, widget.scopes!).then((_) => ts.refresh()),
             ),
-          ShortcutRow(tiles: _shortcuts(), topGap: _teamScopes?.visible == true ? 10 : 20),
         ]);
       },
     );
   }
+
+  Widget _shortcutRow() => ListenableBuilder(
+        listenable: Listenable.merge([?_work, ?_requests, ?_tools, ?_agreements]),
+        builder: (context, _) => ShortcutRow(tiles: _shortcuts()),
+      );
 
   /// The badge at the top of Home: everything still on this phone (spec §6).
   Widget _syncBadge() {
@@ -662,6 +666,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           exitNotice: _exitNotice,
           onDismissExit: () => setState(() => _exitNotice = null),
           inbox: _inbox(),
+          shortcuts: _shortcutRow(),
           headerTrailing: _syncBadge(),
           onRefresh: _refreshAll,
           showReward: widget.showReward,

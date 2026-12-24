@@ -43,6 +43,10 @@ String dayMonth(DateTime instant) {
 String dayHeading(DateTime calendarDate) =>
     '${_weekdays[calendarDate.weekday - 1]}, ${calendarDate.day} ${_monthsShort[calendarDate.month - 1]}';
 
+/// "Wednesday, 26 August" for a CALENDAR date.
+String longDay(DateTime calendarDate) =>
+    '${_weekdays[calendarDate.weekday - 1]}, ${calendarDate.day} ${_monthsLong[calendarDate.month - 1]}';
+
 /// "1 day worked" / "3 days worked".
 String daysWorked(int n) => n == 1 ? '1 day worked' : '$n days worked';
 

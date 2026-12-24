@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../ui/theme.dart';
+import '../ui/wm_look.dart';
 import 'sync_summary.dart';
 
 /// The top of Home (redesign spec §6): "All sent", or "N not sent yet" with
-/// a slowly blinking dot. Nothing until every source was read.
+/// a slowly blinking clock. Nothing until every source was read.
 class SyncBadge extends StatelessWidget {
   const SyncBadge({super.key, required this.summary});
 
@@ -15,17 +16,17 @@ class SyncBadge extends StatelessWidget {
     final s = summary;
     if (s.hidden) return const SizedBox.shrink();
     final sent = s.allSent;
-    final fg = sent ? WmColors.green : WmColors.brown;
-    final dot = Container(width: 7, height: 7, decoration: BoxDecoration(color: fg, shape: BoxShape.circle));
+    final fg = sent ? WmColors.green : WmColors.brownDeep;
+    final icon = Icon(sent ? Icons.check : Icons.schedule, size: 18, color: fg);
     return Container(
       key: Key(sent ? 'sync-all-sent' : 'sync-not-sent'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(9, 5, 12, 5),
       decoration: BoxDecoration(color: sent ? WmColors.greenTint : WmColors.brownTint, borderRadius: BorderRadius.circular(999)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (sent) dot else _Blink(child: dot),
+        if (sent) icon else _Blink(child: icon),
         const SizedBox(width: 6),
         Text(sent ? 'All sent' : '${s.waiting} not sent yet',
-            maxLines: 1, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: fg)),
+            maxLines: 1, style: WmLook.small.copyWith(fontWeight: FontWeight.w700, color: fg)),
       ]),
     );
   }

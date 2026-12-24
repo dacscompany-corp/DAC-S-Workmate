@@ -72,6 +72,27 @@ void main() {
     expect(c.nextAction, TimeDirection.timeIn);
   });
 
+  test("the app left open overnight, no signal in the morning: yesterday's record is dropped and Time In is offered", () async {
+    var clock = now;
+    attendance.todayRecord = const AttendanceRecord(id: 'r', workDate: '2026-08-19', status: AttendanceStatus.complete, totalMinutes: 585);
+    final c = HomeController(attendance: attendance, scheduler: scheduler, now: () => clock);
+    await c.refresh();
+    clock = now.add(const Duration(hours: 21)); // 7:00 AM the next day
+    attendance.todayError = const SocketException('down');
+    await c.refresh();
+    expect(c.record, isNull);
+    expect(c.nextAction, TimeDirection.timeIn);
+  });
+
+  test("a failed read later the same day keeps today's record", () async {
+    attendance.todayRecord = working();
+    final c = home();
+    await c.refresh();
+    attendance.todayError = const SocketException('down');
+    await c.refresh();
+    expect(c.nextAction, TimeDirection.timeOut);
+  });
+
   test('a server refusal offers nothing', () async {
     attendance.todayError = const PostgrestException(message: 'ACCOUNT_INACTIVE', code: 'P0001');
     final c = home();

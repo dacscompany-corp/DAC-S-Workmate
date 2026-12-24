@@ -26,7 +26,7 @@ Widget still(Widget w) => MaterialApp(
       home: Scaffold(body: Center(child: w)),
     );
 
-NeedsRow task(int i) => NeedsRow(kind: NeedsKind.read, title: 'Task $i', line: 'New task · read it first', action: 'Read', target: 't$i');
+NeedsRow task(int i) => NeedsRow(kind: NeedsKind.read, title: 'Task $i', line: 'New task from the office', action: 'Read', target: 't$i');
 
 void main() {
   testWidgets('each row has its own button, and a tap opens that row', (tester) async {
@@ -35,11 +35,11 @@ void main() {
     await tester.pumpWidget(wrap(NeedsYouCard(
       needs: NeedsYou(allRead: true, rows: [
         task(1),
-        const NeedsRow(kind: NeedsKind.finishDraft, title: 'Draft · Site', line: '2 items · not sent yet', action: 'Finish', target: 'd1'),
+        const NeedsRow(kind: NeedsKind.finishDraft, title: 'Your request for Site', line: '2 items, not sent yet', action: 'Finish', target: 'd1'),
       ]),
       onOpen: (r) => opened.add(r.id),
     )));
-    expect(find.text('NEEDS YOU'), findsOneWidget);
+    expect(find.text('Things to do'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('needs-count')), matching: find.text('2')), findsOneWidget);
     expect(find.text('Read'), findsOneWidget);
     expect(find.text('Finish'), findsOneWidget);
@@ -73,51 +73,41 @@ void main() {
 
   testWidgets('nothing to do and every source read: all caught up, and no count', (tester) async {
     await tester.pumpWidget(wrap(NeedsYouCard(needs: const NeedsYou(allRead: true, rows: []), onOpen: (_) {})));
-    expect(find.text('You are all caught up'), findsOneWidget);
-    expect(find.text('Nothing needs you right now.'), findsOneWidget);
+    expect(find.text('Nothing to do right now'), findsOneWidget);
+    expect(find.text('You are all caught up.'), findsOneWidget);
     expect(find.byKey(const Key('needs-count')), findsNothing);
   });
 
   testWidgets('nothing known yet: the whole block is off Home', (tester) async {
     await tester.pumpWidget(wrap(NeedsYouCard(needs: const NeedsYou(allRead: false, rows: []), onOpen: (_) {})));
-    expect(find.text('NEEDS YOU'), findsNothing);
-    expect(find.text('You are all caught up'), findsNothing);
+    expect(find.text('Things to do'), findsNothing);
+    expect(find.text('You are all caught up.'), findsNothing);
   });
 
   testWidgets('the next delivery line (moved from the old Requests card)', (tester) async {
     await tester.pumpWidget(wrap(const NextDeliveryLine(iso: '2026-10-14')));
-    expect(find.text('Next delivery Wed 14 Oct'), findsOneWidget);
+    expect(find.text('Next delivery: Wednesday, 14 October'), findsOneWidget);
   });
 
-  testWidgets('shortcuts: four tiles sit in a 2x2 grid of 52 px buttons, one-line labels, a tap opens, no tile shows nothing', (tester) async {
+  testWidgets('shortcuts: two to a row, equal heights, a missing one closes up, a tap opens, no tile shows nothing', (tester) async {
     useTallPhone(tester);
     var taps = 0;
     await tester.pumpWidget(wrap(ShortcutRow(tiles: [
       ShortcutTile(id: 'tools', icon: Icons.handyman_outlined, label: 'My tools', onTap: () {}),
       null, // no agreements: no empty spot is kept for it
-      ShortcutTile(id: 'notes', icon: Icons.forum_outlined, label: 'Meeting notes', onTap: () => taps++),
+      ShortcutTile(id: 'notes', icon: Icons.forum_outlined, label: 'Meeting notes with a very long name that goes on', onTap: () => taps++),
       ShortcutTile(id: 'new-request', icon: Icons.add, label: 'New request', onTap: () {}),
-      ShortcutTile(id: 'agreements', icon: Icons.description_outlined, label: 'My agreements with a very long name that cannot wrap', onTap: () {}),
-      ShortcutTile(id: 'fifth', icon: Icons.add, label: 'Fifth', onTap: () {}),
     ])));
-    expect(tester.getRect(find.byKey(const Key('shortcut-fifth'))).top, moreOrLessEquals(tester.getRect(find.byKey(const Key('shortcut-new-request'))).bottom + 10),
-        reason: 'a fifth tile starts the third row, one gap below the second');
     final tools = tester.getRect(find.byKey(const Key('shortcut-tools')));
     final notes = tester.getRect(find.byKey(const Key('shortcut-notes')));
     final request = tester.getRect(find.byKey(const Key('shortcut-new-request')));
-    final agreements = tester.getRect(find.byKey(const Key('shortcut-agreements')));
     expect(notes.top, moreOrLessEquals(tools.top), reason: 'two tiles to a row');
     expect(notes.left - tools.right, moreOrLessEquals(10));
+    expect(tools.height, moreOrLessEquals(notes.height), reason: 'a long name makes both tiles taller');
+    expect(tools.width, moreOrLessEquals(notes.width));
     expect(request.top - tools.bottom, moreOrLessEquals(10));
     expect(request.left, moreOrLessEquals(tools.left));
-    expect(agreements.top, moreOrLessEquals(request.top), reason: 'the fourth tile fills the second row');
-    expect([tools.height, notes.height, request.height], everyElement(moreOrLessEquals(52)));
-    expect(tools.width, moreOrLessEquals(notes.width));
-    for (final t in tester.widgetList<Text>(find.descendant(of: find.byType(ShortcutRow), matching: find.byType(Text)))) {
-      expect(t.maxLines, 1);
-      expect(t.overflow, TextOverflow.ellipsis);
-    }
-    expect(agreements.height, moreOrLessEquals(52), reason: 'a long label never wraps');
+    expect(request.width, moreOrLessEquals(tools.width), reason: 'the last one alone is not stretched');
     await tester.tap(find.byKey(const Key('shortcut-notes')));
     expect(taps, 1);
     await tester.pumpWidget(wrap(const ShortcutRow(tiles: [null, null, null, null])));

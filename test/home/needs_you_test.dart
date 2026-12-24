@@ -59,8 +59,8 @@ void main() {
       entry(taskDoc(id: 't2', title: 'Ceiling', version: 2, ackVersion: 1)),
     ]);
     expect(shape(n), [
-      (NeedsKind.read, 'Skim coat', 'New task · read it first', 'Read', 't1'),
-      (NeedsKind.read, 'Ceiling', 'Changed by the office · read it again', 'Read', 't2'),
+      (NeedsKind.read, 'Skim coat', 'New task from the office', 'Read', 't1'),
+      (NeedsKind.read, 'Ceiling', 'Changed by the office. Read it again.', 'Read', 't2'),
     ]);
   });
 
@@ -105,9 +105,9 @@ void main() {
   test('a draft: Finish, grey, with its item count', () {
     final n = needsYou(requests: [draft('d1'), draft('d2', lines: 1), draft('d3', lines: 0, placed: false)]);
     expect(shape(n), [
-      (NeedsKind.finishDraft, 'Draft · Santos Townhouse · Main Contract', '2 items · not sent yet', 'Finish', 'd1'),
-      (NeedsKind.finishDraft, 'Draft · Santos Townhouse · Main Contract', '1 item · not sent yet', 'Finish', 'd2'),
-      (NeedsKind.finishDraft, 'Draft · New request', '0 items · not sent yet', 'Finish', 'd3'),
+      (NeedsKind.finishDraft, 'Your request for Santos Townhouse · Main Contract', '2 items, not sent yet', 'Finish', 'd1'),
+      (NeedsKind.finishDraft, 'Your request for Santos Townhouse · Main Contract', '1 item, not sent yet', 'Finish', 'd2'),
+      (NeedsKind.finishDraft, 'Your new request', '0 items, not sent yet', 'Finish', 'd3'),
     ]);
     expect(n.rows.every((r) => r.quiet), isTrue);
   });

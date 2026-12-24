@@ -141,6 +141,9 @@ class HomeController extends ChangeNotifier {
     } catch (e) {
       // Deliberately NOT "no record yet": that reads as "you have not timed in".
       _failure = AttendanceFailure.of(e);
+      // The app left open overnight still holds yesterday's record: it says
+      // nothing about today, and would hide Time In from a worker with no signal.
+      if (_record?.workDate != WorkDate.of(now()).iso) _record = null;
     }
     _loading = false;
     _notify();

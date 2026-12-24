@@ -52,13 +52,12 @@ Future<void> showShell(WidgetTester tester, WorkerProfile who, ScopesRemote remo
 }
 
 void main() {
-  testWidgets('a leader sees the Team scopes row above the shortcut grid, with the hold count', (tester) async {
+  testWidgets('a leader sees the Team scopes row above This week and the shortcuts, with the hold count', (tester) async {
     final remote = FakeScopesRemote(oneFolder([card('a', 'Wall', hold: 4)]));
     await showShell(tester, leader, remote);
     final row = tester.getRect(find.byKey(const Key('team-scopes-row')));
     final grid = tester.getRect(find.byKey(const Key('shortcut-notes')));
     expect(row.bottom, lessThanOrEqualTo(grid.top));
-    expect(grid.top - row.bottom, moreOrLessEquals(10), reason: '10 under the Team scopes row');
     expect(find.text('4 items on hold'), findsOneWidget);
   });
 

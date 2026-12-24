@@ -119,8 +119,8 @@ void main() {
 
   testWidgets('home greets the worker and offers Time In, with History and Profile tabs', (tester) async {
     await showShell(tester);
-    expect(find.text('Juan dela Cruz'), findsOneWidget);
-    expect(find.text('Mason · W-0042'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('greeting'))).data, endsWith(', Juan'));
+    expect(find.text('Mason · W-0042'), findsNothing, reason: 'the name and the ID are on Profile');
     expect(find.byKey(const Key('hero-time-in')), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
@@ -179,7 +179,7 @@ void main() {
     expect(find.textContaining("DAC'S WorkMate 0.2.0"), findsOneWidget);
   });
 
-  testWidgets('Home shows "Saved" as soon as a background send lands', (tester) async {
+  testWidgets('Home stops saying "Saved on this phone" as soon as a background send lands', (tester) async {
     useTallPhone(tester);
     final attendance = FakeAttendance()
       ..todayRecord = AttendanceRecord(
@@ -203,14 +203,15 @@ void main() {
       ),
     )));
     await tester.pumpAndSettle();
-    expect(find.text('Not sent yet'), findsOneWidget);
+    expect(find.textContaining('Saved on this phone.'), findsOneWidget);
     final sendsBefore = scheduler.sendNows;
 
     attendance.todayRecord = AttendanceRecord(
         id: 'r', workDate: '2026-10-02', status: AttendanceStatus.working, timeInAt: DateTime.now().toUtc());
     settled.fire();
     await tester.pumpAndSettle();
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('You are working'), findsOneWidget);
+    expect(find.textContaining('Saved on this phone.'), findsNothing);
     expect(scheduler.sendNows, sendsBefore); // no send loop
   });
 
@@ -259,7 +260,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('My Work'), findsWidgets);
     expect(find.text('Wall prep'), findsOneWidget);
-    expect(find.text('New task · read it first'), findsOneWidget);
+    expect(find.text('New task from the office'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('my-work-badge')), matching: find.text('1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('needs-read-t1')));
     await tester.pumpAndSettle();

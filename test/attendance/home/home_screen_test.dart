@@ -22,7 +22,7 @@ void main() {
   final now = DateTime.parse('2026-08-19T02:00:00Z'); // 10:00 AM, Wednesday 19 Aug, Manila
   const worker = WorkerProfile(id: 'u1', displayName: 'Juan dela Cruz', position: 'Mason', workerNo: 42);
 
-  Future<void> show(WidgetTester tester, {Bilingual? exit}) async {
+  Future<void> show(WidgetTester tester, {Bilingual? exit, Widget? inbox, Widget? shortcuts}) async {
     useTallPhone(tester);
     final c = HomeController(attendance: attendance, scheduler: scheduler, now: () => now);
     await tester.pumpWidget(MaterialApp(
@@ -36,6 +36,8 @@ void main() {
           openSettings: (_) {},
           exitNotice: exit,
           onDismissExit: () => exitDismissed++,
+          inbox: inbox,
+          shortcuts: shortcuts,
         ),
       ),
     ));
@@ -51,56 +53,107 @@ void main() {
     exitDismissed = 0;
   });
 
-  testWidgets('a fresh day offers Time In and says nothing is recorded yet', (tester) async {
+  final timeIn = DateTime.parse('2026-08-18T23:45:00Z'); // 7:45 AM, Manila
+  AttendanceRecord today(AttendanceStatus status, {bool pending = false, DateTime? timeOutAt, int? totalMinutes}) => AttendanceRecord(
+        id: 'r',
+        workDate: '2026-08-19',
+        status: status,
+        timeInAt: timeIn,
+        timeInProjectName: abc.name,
+        timeOutAt: timeOutAt,
+        totalMinutes: totalMinutes,
+        pending: pending,
+      );
+  const saved = 'Saved on this phone. It sends by itself when there is signal.';
+
+  testWidgets('the greeting and the day, in words', (tester) async {
     await show(tester);
-    expect(find.text('Juan dela Cruz'), findsOneWidget);
-    expect(find.text('WEDNESDAY'), findsOneWidget);
-    expect(find.text('19 August 2026'), findsOneWidget);
-    expect(find.text('STEP 1 OF 4'), findsOneWidget);
-    expect(find.text('Tap to start your day'), findsOneWidget);
-    expect(find.text('project · photo · check · submit'), findsOneWidget);
-    expect(find.text('You have not timed in yet'), findsOneWidget);
+    expect(find.text('Good morning, Juan'), findsOneWidget);
+    expect(find.text('Wednesday, 19 August'), findsOneWidget);
+  });
+
+  testWidgets('not timed in: the green card asks if the worker is at the site, with one Time In button', (tester) async {
+    await show(tester);
+    expect(find.text('Are you at the site?'), findsOneWidget);
+    expect(find.text('Pick your project, then take a photo.'), findsOneWidget);
+    expect(find.text('Time In'), findsOneWidget);
+    expect(find.text(saved), findsNothing);
+    expect(tester.getSize(find.byKey(const Key('hero-time-in'))).height, 78);
     await tester.tap(find.byKey(const Key('hero-time-in')));
     expect(started, [TimeDirection.timeIn]);
   });
 
-  testWidgets('while working: Time Out, the hours so far, and an honest "not sent yet"', (tester) async {
-    attendance.todayRecord = AttendanceRecord(
-      id: 'r',
-      workDate: '2026-08-19',
-      status: AttendanceStatus.working,
-      timeInAt: DateTime.parse('2026-08-18T23:45:00Z'),
-      timeInProjectName: abc.name,
-      pending: true,
-    );
+  testWidgets('working: where, the hours so far, and one Time Out button', (tester) async {
+    attendance.todayRecord = today(AttendanceStatus.working);
     await show(tester);
-    expect(find.text('Timed in at 7:45 AM'), findsOneWidget);
-    expect(find.text('Not sent yet'), findsOneWidget);
-    expect(find.text('Saved on this phone. It will send when there is signal.'), findsOneWidget);
-    expect(find.text('Hours so far'), findsOneWidget);
+    expect(find.text('You are working'), findsOneWidget);
+    expect(find.text(abc.name), findsOneWidget);
     expect(find.text('2h 15m'), findsOneWidget);
-    expect(find.text('Since 7:45 AM'), findsOneWidget);
-    expect(find.text('You have not timed in yet'), findsNothing);
+    expect(find.text('so far today'), findsOneWidget);
+    expect(find.text('Time In 7:45 AM'), findsOneWidget);
+    expect(find.text('Tap this when you are going home.'), findsOneWidget);
+    expect(find.text('Are you at the site?'), findsNothing);
+    expect(find.text(saved), findsNothing);
+    expect(tester.getSize(find.byKey(const Key('hero-time-out'))).height, 78);
     await tester.tap(find.byKey(const Key('hero-time-out')));
     expect(started, [TimeDirection.timeOut]);
   });
 
-  testWidgets("a closed day shows the server's total and no button", (tester) async {
-    attendance.todayRecord = AttendanceRecord(
-      id: 'r',
-      workDate: '2026-08-19',
-      status: AttendanceStatus.complete,
-      timeInAt: DateTime.parse('2026-08-18T23:45:00Z'),
-      timeOutAt: DateTime.parse('2026-08-19T09:30:00Z'),
-      totalMinutes: 585,
-    );
+  testWidgets('a day still on the phone says so, whatever its state', (tester) async {
+    for (final status in [AttendanceStatus.working, AttendanceStatus.complete, AttendanceStatus.abandoned]) {
+      attendance.todayRecord = today(status, pending: true);
+      await show(tester);
+      expect(find.text(saved), findsOneWidget, reason: '$status');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets("finished: Time In, Time Out and the server's total, and no button", (tester) async {
+    attendance.todayRecord = today(AttendanceStatus.complete, timeOutAt: DateTime.parse('2026-08-19T09:30:00Z'), totalMinutes: 585);
     await show(tester);
-    expect(find.text('Saved'), findsOneWidget);
-    expect(find.text('Total hours'), findsOneWidget);
-    expect(find.text('9h 45m'), findsOneWidget);
-    expect(find.text('Day complete'), findsOneWidget);
+    expect(find.text('Your day is finished'), findsOneWidget);
+    expect(find.text('Thank you. See you tomorrow.'), findsOneWidget);
+    for (final (label, value) in [('Time In', '7:45 AM'), ('Time Out', '5:30 PM'), ('Total', '9h 45m')]) {
+      expect(find.text(label), findsOneWidget);
+      expect(find.text(value), findsOneWidget);
+    }
     expect(find.byKey(const Key('hero-time-in')), findsNothing);
     expect(find.byKey(const Key('hero-time-out')), findsNothing);
+  });
+
+  testWidgets('closed by the office: Time In only, never an invented Time Out or total', (tester) async {
+    attendance.todayRecord = today(AttendanceStatus.abandoned);
+    await show(tester);
+    expect(find.text('This day is closed'), findsOneWidget);
+    expect(find.text('There is no Time Out. Ask the office if this is wrong.'), findsOneWidget);
+    expect(find.text('7:45 AM'), findsOneWidget);
+    expect(find.text('Your day is finished'), findsNothing);
+    expect(find.text('Total'), findsNothing);
+    expect(find.text('Time Out'), findsNothing);
+    expect(find.byKey(const Key('hero-time-in')), findsNothing);
+  });
+
+  testWidgets('a status this app does not know: no card and no button', (tester) async {
+    attendance.todayRecord = today(AttendanceStatus.unknown);
+    await show(tester);
+    for (final t in ['Are you at the site?', 'You are working', 'Your day is finished', 'This day is closed']) {
+      expect(find.text(t), findsNothing);
+    }
+    expect(find.byKey(const Key('hero-time-in')), findsNothing);
+    expect(find.byKey(const Key('hero-time-out')), findsNothing);
+  });
+
+  testWidgets('from the top: today, the inbox, this week, the shortcuts', (tester) async {
+    await show(tester, inbox: const SizedBox(key: Key('inbox'), height: 40), shortcuts: const SizedBox(key: Key('shortcuts'), height: 40));
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    final order = [
+      top(find.byKey(const Key('greeting'))),
+      top(find.byKey(const Key('hero-time-in'))),
+      top(find.byKey(const Key('inbox'))),
+      top(find.byKey(const Key('week-dot-2026-08-19-empty'))),
+      top(find.byKey(const Key('shortcuts'))),
+    ];
+    expect(order, [...order]..sort());
   });
 
   testWidgets('no signal and nothing on the phone: Time In is still offered', (tester) async {
@@ -109,7 +162,6 @@ void main() {
     expect(find.text('No signal right now. Try again in a moment.'), findsOneWidget);
     expect(find.text('Walang signal ngayon. Subukan ulit mamaya.'), findsOneWidget);
     expect(find.byKey(const Key('hero-time-in')), findsOneWidget);
-    expect(find.text('You have not timed in yet'), findsNothing);
   });
 
   testWidgets('a server refusal hides the button', (tester) async {

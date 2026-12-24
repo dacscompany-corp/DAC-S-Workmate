@@ -187,7 +187,7 @@ void main() {
 
     testWidgets('switch on: Home New request opens the Easy tab; Fix opens tracking; Finish opens the basket', (tester) async {
       await mount(tester, easy: true, entries: [fixMe], drafts: [aDraft]);
-      await tester.ensureVisible(find.byKey(const Key('shortcut-new-request')));
+      await tester.scrollUntilVisible(find.byKey(const Key('shortcut-new-request')), 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('shortcut-new-request')));
       await tester.pumpAndSettle();

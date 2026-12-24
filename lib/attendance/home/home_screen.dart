@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 import '../../auth/worker_profile.dart';
 import '../../ui/failure_notice.dart';
 import '../../ui/theme.dart';
-import '../../ui/worker_header.dart';
-import '../domain/attendance_failure.dart';
+import '../../ui/wm_build_art.dart';
+import '../../ui/wm_look.dart';
 import '../domain/attendance_record.dart';
 import '../domain/greeting.dart';
 import '../domain/history.dart';
+import '../domain/total_hours.dart';
 import '../domain/weekly_reward.dart';
 import '../domain/work_date.dart';
 import '../ui/attendance_copy.dart';
@@ -31,6 +32,7 @@ class HomeScreen extends StatefulWidget {
     this.exitNotice,
     this.onDismissExit,
     this.inbox,
+    this.shortcuts,
     this.headerTrailing,
     this.onRefresh,
     this.showReward = true,
@@ -46,11 +48,14 @@ class HomeScreen extends StatefulWidget {
   final Bilingual? exitNotice;
   final VoidCallback? onDismissExit;
 
-  /// Home's "Needs you", next delivery and shortcuts (lib/home); null when
-  /// the app has none of their modules.
+  /// Home's "Things to do", next delivery and Team scopes (lib/home); null
+  /// when the app has none of their modules.
   final Widget? inbox;
 
-  /// The sync badge, at the right of the header.
+  /// The buttons to other screens, last on the page.
+  final Widget? shortcuts;
+
+  /// The sync badge, beside the day.
   final Widget? headerTrailing;
 
   /// Pull-to-refresh; null re-reads today's attendance only.
@@ -91,17 +96,21 @@ class _HomeScreenState extends State<HomeScreen> {
           final exit = widget.exitNotice;
           return RefreshIndicator(
             onRefresh: widget.onRefresh ?? c.refresh,
-            child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
-              WorkerHeader(worker: widget.worker, trailing: widget.headerTrailing),
-              const SizedBox(height: 18),
-              Text('${greetingAt(now).text}, ${widget.worker.firstName}',
-                  key: const Key('greeting'),
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: WmColors.green)),
+            child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(20, 20, 20, 26), children: [
+              Text('${greetingAt(now).text}, ${widget.worker.firstName}', key: const Key('greeting'), style: WmLook.pageTitle),
               const SizedBox(height: 4),
-              Text(weekdayName(now).toUpperCase(),
-                  style: const TextStyle(fontSize: 12.5, letterSpacing: 0.6, color: WmColors.textMuted, fontWeight: FontWeight.w600)),
-              Text(longDate(now), style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 16),
+              // The badge drops under the day when big letters leave no room beside it.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 10,
+                runSpacing: 6,
+                children: [
+                  Text(longDay(manilaDate(now)), style: WmLook.body.copyWith(color: WmColors.textSoft)),
+                  ?widget.headerTrailing,
+                ],
+              ),
+              const SizedBox(height: 20),
               if (exit != null) ...[
                 FailureNotice(
                   english: exit.english,
@@ -122,9 +131,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 AttendanceFailureNotice(failure: failure, onRetry: c.refresh, onOpenSettings: widget.openSettings),
                 const SizedBox(height: 12),
               ],
-              ..._today(c, failure),
-              // Keyed: _today() is one widget while loading and three after, which
-              // would shift the inbox's index and drop its "Show more" state.
+              ?_today(c),
+              // Keyed: the card above comes and goes with each read, which would
+              // shift the inbox's index and drop its "Show more" state.
               if (widget.inbox case final i?) KeyedSubtree(key: const ValueKey('home-inbox'), child: i),
               const SizedBox(height: 20),
               _WeekStrip(cells: c.week, onSeeAll: widget.onSeeHistory),
@@ -132,202 +141,243 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 20),
                 _RewardStrip(controller: c),
               ],
+              ?widget.shortcuts,
             ]),
           );
         },
       );
 
-  List<Widget> _today(HomeController c, AttendanceFailure? failure) {
+  /// Today's one card. Null when the day could not be read, or when its status
+  /// is one this app does not know: no card and no button is the honest answer.
+  Widget? _today(HomeController c) {
     if (c.loading) {
-      return const [Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()))];
+      return const Padding(padding: EdgeInsets.only(top: 40), child: Center(child: CircularProgressIndicator()));
     }
     final record = c.record;
     if (record == null) {
-      return [
-        // The BUTTON follows nextAction (still offered with no signal); the
-        // CARD claims "not timed in" only once the day was actually read.
-        if (c.nextAction != null) ...[
-          _HeroAction(direction: TimeDirection.timeIn, onTap: () => widget.onStartFlow(TimeDirection.timeIn)),
-          const SizedBox(height: 12),
-        ],
-        if (failure == null)
-          const _NoticeCard(icon: Icons.schedule, title: 'You have not timed in yet', subtitle: 'Tap Time In when you arrive'),
-      ];
+      // Follows nextAction, so it is still offered with no signal.
+      return c.nextAction == TimeDirection.timeIn ? _TimeInCard(onTap: () => widget.onStartFlow(TimeDirection.timeIn)) : null;
     }
-    return [
-      _TimedInCard(controller: c, record: record),
-      const SizedBox(height: 12),
-      if (c.nextAction == TimeDirection.timeOut)
-        _HeroAction(direction: TimeDirection.timeOut, onTap: () => widget.onStartFlow(TimeDirection.timeOut))
-      // A closed day (or one we could not read): offering Time In could only fail.
-      else if (failure == null)
-        const _NoticeCard(
+    return switch (record.status) {
+      AttendanceStatus.working =>
+        _WorkingCard(controller: c, record: record, onTimeOut: () => widget.onStartFlow(TimeDirection.timeOut)),
+      AttendanceStatus.complete => _ClosedCard(
           icon: Icons.check,
-          title: 'Day complete',
-          subtitle: 'Thank you. See you tomorrow.',
-          tint: WmColors.greenTint,
-          iconColor: WmColors.green,
+          color: WmColors.green,
+          title: 'Your day is finished',
+          line: 'Thank you. See you tomorrow.',
+          pending: record.pending,
+          figures: [
+            ('Time In', _clock(record.timeInAt), WmColors.green),
+            ('Time Out', _clock(record.timeOutAt), WmColors.brownDeep),
+            ('Total', c.hoursLabel, WmColors.text),
+          ],
         ),
-    ];
+      AttendanceStatus.abandoned => _ClosedCard(
+          icon: Icons.lock_outline,
+          color: WmColors.brownDeep,
+          title: 'This day is closed',
+          line: 'There is no Time Out. Ask the office if this is wrong.',
+          pending: record.pending,
+          figures: [('Time In', _clock(record.timeInAt), WmColors.green)],
+        ),
+      AttendanceStatus.unknown => null,
+    };
   }
+
+  static String _clock(DateTime? at) => at == null ? nothingYet : clockTime(at);
 }
 
-class _HeroAction extends StatelessWidget {
-  const _HeroAction({required this.direction, required this.onTap});
+/// Time In or Time Out: the biggest thing on Home.
+class _BigButton extends StatelessWidget {
+  const _BigButton({required this.direction, required this.onTap});
   final TimeDirection direction;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final timeIn = direction == TimeDirection.timeIn;
-    return Material(
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: timeIn ? const [WmColors.green, WmColors.greenDeep] : const [WmColors.brownLight, WmColors.brownDeep],
-          ),
-        ),
-        child: InkWell(
-          key: Key(timeIn ? 'hero-time-in' : 'hero-time-out'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (timeIn) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(999)),
-                  child: Text('STEP 1 OF 4', style: monoLabel.copyWith(color: Colors.white, fontSize: 11)),
-                ),
-                const SizedBox(height: 14),
-              ],
-              Row(children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: const BoxDecoration(color: Colors.white24, shape: BoxShape.circle),
-                  child: Icon(timeIn ? Icons.south_west : Icons.north_east, color: Colors.white, size: 28),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(timeIn ? 'Time In' : 'Time Out',
-                        style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-                    Text(timeIn ? 'Tap to start your day' : 'Tap when you are heading home',
-                        style: const TextStyle(color: Colors.white70, fontSize: 14.5)),
-                  ]),
-                ),
-              ]),
-              if (timeIn) ...[
-                const SizedBox(height: 14),
-                Text('project · photo · check · submit', style: monoLabel.copyWith(color: Colors.white70, letterSpacing: 0.3)),
-              ],
-            ]),
-          ),
-        ),
+    return FilledButton.icon(
+      key: Key(timeIn ? 'hero-time-in' : 'hero-time-out'),
+      onPressed: onTap,
+      style: FilledButton.styleFrom(
+        backgroundColor: timeIn ? Colors.white : WmColors.brownDeep,
+        foregroundColor: timeIn ? WmColors.green : Colors.white,
+        minimumSize: const Size.fromHeight(78),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        textStyle: const TextStyle(fontFamily: 'Barlow', fontSize: 28, fontWeight: FontWeight.w800),
       ),
+      icon: Icon(timeIn ? Icons.login : Icons.logout, size: 32),
+      label: Text(timeIn ? 'Time In' : 'Time Out'),
     );
   }
 }
 
-class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.tint = WmColors.canvas,
-    this.iconColor = WmColors.textMuted,
-  });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Color tint;
-  final Color iconColor;
+const _heroTitle = TextStyle(fontSize: 24, height: 1.15, letterSpacing: 0, fontWeight: FontWeight.w800, color: WmColors.text);
+
+/// Not timed in yet: the green card with the house.
+class _TimeInCard extends StatelessWidget {
+  const _TimeInCard({required this.onTap});
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: WmColors.border),
-          borderRadius: BorderRadius.circular(20),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: WmLook.cardRadius,
+        child: ColoredBox(
+          color: WmColors.green,
+          child: Stack(children: [
+            const Positioned(
+              right: 8,
+              top: 6,
+              child: CustomPaint(painter: HouseMarkPainter(ink: Color(0xFF3B7A58)), size: Size(128, 128)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 18, 18),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                FractionallySizedBox(
+                  widthFactor: .58,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Are you at the site?', style: _heroTitle.copyWith(color: Colors.white)),
+                    const SizedBox(height: 6),
+                    Text('Pick your project, then take a photo.', style: WmLook.body.copyWith(color: WmArtColors.mint)),
+                  ]),
+                ),
+                const SizedBox(height: 22),
+                _BigButton(direction: TimeDirection.timeIn, onTap: onTap),
+              ]),
+            ),
+          ]),
         ),
-        child: Row(children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-            child: Icon(icon, color: iconColor),
+      );
+}
+
+/// Timed in: where, how long so far, and Time Out.
+class _WorkingCard extends StatelessWidget {
+  const _WorkingCard({required this.controller, required this.record, required this.onTimeOut});
+  final HomeController controller;
+  final AttendanceRecord record;
+  final VoidCallback onTimeOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes = controller.minutes;
+    final timeIn = record.timeInAt;
+    final place = record.timeInProjectName;
+    final quiet = WmLook.small.copyWith(fontSize: 16);
+    return WmCard(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('You are working', style: _heroTitle),
+        if (place != null) ...[
+          const SizedBox(height: 5),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.place_outlined, size: 20, color: WmColors.textSoft)),
+            const SizedBox(width: 6),
+            Expanded(child: Text(place, style: WmLook.body.copyWith(color: WmColors.textSoft))),
+          ]),
+        ],
+        if (minutes != null) ...[
+          const SizedBox(height: 14),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 10, children: [
+            Text(controller.hoursLabel,
+                style: const TextStyle(fontSize: 46, height: 1, letterSpacing: 0, fontWeight: FontWeight.w800, color: WmColors.text)),
+            Text('so far today', style: WmLook.body.copyWith(color: WmColors.textSoft)),
+          ]),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            // An 8-hour day fills the bar.
+            child: LinearProgressIndicator(
+              value: (minutes / 480).clamp(0, 1).toDouble(),
+              minHeight: 12,
+              color: WmColors.green,
+              backgroundColor: WmColors.border,
+            ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              Text(subtitle, style: const TextStyle(fontSize: 13.5, color: WmColors.textMuted)),
-            ]),
-          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Text(timeIn == null ? '' : 'Time In ${clockTime(timeIn)}', style: quiet)),
+            Text('8 hours', style: quiet),
+          ]),
+        ],
+        if (record.pending) ...[const SizedBox(height: 14), const _SavedOnPhone()],
+        const SizedBox(height: 18),
+        _BigButton(direction: TimeDirection.timeOut, onTap: onTimeOut),
+        const SizedBox(height: 8),
+        Center(child: Text('Tap this when you are going home.', textAlign: TextAlign.center, style: quiet)),
+      ]),
+    );
+  }
+}
+
+/// A day that is over: finished by the worker, or closed by the office.
+class _ClosedCard extends StatelessWidget {
+  const _ClosedCard({required this.icon, required this.color, required this.title, required this.line, required this.figures, required this.pending});
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String line;
+
+  /// (label, value, colour), side by side, or in lines when the letters are big.
+  final List<(String, String, Color)> figures;
+  final bool pending;
+
+  @override
+  Widget build(BuildContext context) => WmCard(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              child: Icon(icon, color: Colors.white, size: 32),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: _heroTitle),
+                const SizedBox(height: 3),
+                Text(line, style: WmLook.body.copyWith(color: WmColors.textSoft)),
+              ]),
+            ),
+          ]),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Divider(height: 1, thickness: 1, color: WmColors.border)),
+          Wrap(spacing: 24, runSpacing: 12, children: [
+            for (final (label, value, color) in figures)
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: WmLook.small),
+                const SizedBox(height: 2),
+                Text(value, style: WmLook.cardTitle.copyWith(color: color)),
+              ]),
+          ]),
+          if (pending) ...[const SizedBox(height: 16), const _SavedOnPhone()],
         ]),
       );
 }
 
-class _TimedInCard extends StatelessWidget {
-  const _TimedInCard({required this.controller, required this.record});
-  final HomeController controller;
-  final AttendanceRecord record;
+/// Reassurance, not a warning: the record is safe on the phone.
+class _SavedOnPhone extends StatelessWidget {
+  const _SavedOnPhone();
 
   @override
-  Widget build(BuildContext context) {
-    final c = controller;
-    final timeIn = record.timeInAt;
-    final minutes = c.minutes;
-    final project = record.timeInProjectName;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: WmColors.border),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: WmColors.brownTint, borderRadius: BorderRadius.circular(16)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.smartphone, size: 22, color: WmColors.brownDeep),
+          const SizedBox(width: 10),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(timeIn != null ? 'Timed in at ${clockTime(timeIn)}' : 'Working',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-              if (project != null) Text(project, style: const TextStyle(fontSize: 13.5, color: WmColors.textMuted)),
-            ]),
+            child: Text.rich(
+              const TextSpan(children: [
+                TextSpan(text: 'Saved on this phone.', style: TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: ' It sends by itself when there is signal.'),
+              ]),
+              style: WmLook.small.copyWith(color: WmColors.brownDeep),
+            ),
           ),
-          record.pending ? const StatusPill.brown('Not sent yet') : const StatusPill.green('Saved'),
         ]),
-        const SizedBox(height: 14),
-        Text(c.complete ? 'Total hours' : 'Hours so far', style: const TextStyle(fontSize: 13, color: WmColors.textMuted)),
-        Text(c.hoursLabel, style: const TextStyle(fontFamily: 'IBM Plex Mono', fontSize: 30, fontWeight: FontWeight.w700)),
-        if (c.working && timeIn != null)
-          Text('Since ${clockTime(timeIn)}', style: const TextStyle(fontSize: 13, color: WmColors.textMuted)),
-        const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            // An 8-hour day fills the bar.
-            value: minutes == null ? 0 : (minutes / 480).clamp(0, 1).toDouble(),
-            minHeight: 8,
-            color: c.complete ? WmColors.brown : WmColors.green,
-            backgroundColor: WmColors.hairline,
-          ),
-        ),
-        if (record.pending) ...[
-          const SizedBox(height: 10),
-          // Reassurance, not a warning: the record is safe on the phone.
-          const Text('Saved on this phone. It will send when there is signal.',
-              style: TextStyle(fontSize: 13, color: WmColors.textMuted)),
-        ],
-      ]),
-    );
-  }
+      );
 }
 
 class _WeekStrip extends StatelessWidget {

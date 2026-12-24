@@ -74,7 +74,7 @@ NeedsYou needsYou({
     rows.add(NeedsRow(
       kind: NeedsKind.read,
       title: e.task.title,
-      line: e.task.changedSinceRead ? 'Changed by the office · read it again' : 'New task · read it first',
+      line: e.task.changedSinceRead ? 'Changed by the office. Read it again.' : 'New task from the office',
       action: 'Read',
       target: e.task.id,
     ));
@@ -102,10 +102,11 @@ NeedsYou needsYou({
   for (final e in entries) {
     if (e.state != SyncState.draft) continue;
     final n = e.draft?.lines.length ?? 0;
+    final place = e.draft?.destination?.label;
     rows.add(NeedsRow(
       kind: NeedsKind.finishDraft,
-      title: 'Draft · ${e.draft?.destination?.label ?? 'New request'}',
-      line: '$n item${n == 1 ? '' : 's'} · not sent yet',
+      title: place == null ? 'Your new request' : 'Your request for $place',
+      line: '$n item${n == 1 ? '' : 's'}, not sent yet',
       action: 'Finish',
       target: e.key,
     ));

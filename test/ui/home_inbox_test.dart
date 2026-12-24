@@ -105,6 +105,12 @@ void main() {
   Future<void> showThree(WidgetTester tester) => showShell(tester,
       work: FakeWorkPlanApi()..view = viewWithUnread(), requests: requestsWith(entries: [toFix()], drafts: [aDraft()]));
 
+  /// Home is a long page: bring [f] on screen before a tap.
+  Future<void> reach(WidgetTester tester, Finder f) async {
+    await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a new task, a request to fix and a draft: three rows, each with its own button, and red numbers', (tester) async {
     await showThree(tester);
     expect(find.descendant(of: find.byKey(const Key('needs-count')), matching: find.text('3')), findsOneWidget);
@@ -131,6 +137,7 @@ void main() {
 
   testWidgets('Finish opens the draft', (tester) async {
     await showThree(tester);
+    await reach(tester, find.byKey(const Key('needs-finishDraft-d1')));
     await tester.tap(find.byKey(const Key('needs-finishDraft-d1')));
     await tester.pumpAndSettle();
     expect(find.byType(ComposeScreen), findsOneWidget);
@@ -139,6 +146,7 @@ void main() {
   testWidgets('a worker: New request is a shortcut, and opens a new request', (tester) async {
     await showShell(tester, work: FakeWorkPlanApi(), requests: requestsWith());
     expect(find.byKey(const Key('shortcut-proposals')), findsNothing);
+    await reach(tester, find.byKey(const Key('shortcut-new-request')));
     await tester.tap(find.byKey(const Key('shortcut-new-request')));
     await tester.pumpAndSettle();
     expect(find.byType(ComposeScreen), findsOneWidget);
@@ -150,6 +158,7 @@ void main() {
     await showShell(tester, who: ramon, work: work, requests: requestsWith());
     expect(find.byKey(const Key('needs-check-t3')), findsOneWidget);
     expect(find.byKey(const Key('shortcut-new-request')), findsNothing);
+    await reach(tester, find.byKey(const Key('shortcut-proposals')));
     await tester.tap(find.byKey(const Key('shortcut-proposals')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('proposals-sheet')), findsOneWidget);
@@ -169,19 +178,20 @@ void main() {
   testWidgets('nothing waiting and every source read: All sent, and all caught up', (tester) async {
     await showShell(tester, work: FakeWorkPlanApi(), requests: requestsWith());
     expect(find.text('All sent'), findsOneWidget);
-    expect(find.text('You are all caught up'), findsOneWidget);
+    expect(find.text('You are all caught up.'), findsOneWidget);
   });
 
   testWidgets('no signal and no saved copy for My Work: never caught up, no badge — and Time In works', (tester) async {
     await showShell(tester, work: FakeWorkPlanApi()..view = WorkPlanView(error: Exception('no signal')), requests: requestsWith());
-    expect(find.text('You are all caught up'), findsNothing);
-    expect(find.text('NEEDS YOU'), findsNothing);
+    expect(find.text('You are all caught up.'), findsNothing);
+    expect(find.text('Things to do'), findsNothing);
     expect(find.text('All sent'), findsNothing);
     expect(find.byKey(const Key('hero-time-in')), findsOneWidget);
   });
 
   testWidgets('Meeting notes open from Home as a sheet', (tester) async {
     await showShell(tester, work: FakeWorkPlanApi(), requests: requestsWith());
+    await reach(tester, find.byKey(const Key('shortcut-notes')));
     await tester.tap(find.byKey(const Key('shortcut-notes')));
     await tester.pumpAndSettle();
     expect(find.text('Skim coat first, then cabinets.'), findsOneWidget);
@@ -299,20 +309,20 @@ void main() {
     await showShell(tester, work: FakeWorkPlanApi(), requestsFailed: true);
     expect(find.text('All sent'), findsNothing);
     expect(find.textContaining('not sent yet'), findsNothing);
-    expect(find.text('You are all caught up'), findsNothing);
+    expect(find.text('You are all caught up.'), findsNothing);
     expect(find.byKey(const Key('hero-time-in')), findsOneWidget);
   });
 
   testWidgets('My Work could not start on this phone: no badge, and never "caught up"', (tester) async {
     await showShell(tester, requests: requestsWith(), workPlanFailed: true);
     expect(find.text('All sent'), findsNothing);
-    expect(find.text('You are all caught up'), findsNothing);
+    expect(find.text('You are all caught up.'), findsNothing);
     expect(find.byKey(const Key('hero-time-in')), findsOneWidget);
   });
 
   testWidgets('a module that is simply not set up (no failure) still counts as off', (tester) async {
     await showShell(tester, work: FakeWorkPlanApi());
     expect(find.text('All sent'), findsOneWidget);
-    expect(find.text('You are all caught up'), findsOneWidget);
+    expect(find.text('You are all caught up.'), findsOneWidget);
   });
 }
