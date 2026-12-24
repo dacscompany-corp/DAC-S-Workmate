@@ -6,11 +6,11 @@ import 'theme.dart';
 /// Work, History and Profile. The letter sizes, the white card, the picture
 /// tile and the row live here, so a size is changed in one place.
 abstract final class WmLook {
-  static const pageTitle = TextStyle(fontSize: 30, height: 1.15, fontWeight: FontWeight.w800, color: WmColors.text);
-  static const sectionTitle = TextStyle(fontSize: 21, height: 1.2, fontWeight: FontWeight.w800, color: WmColors.text);
-  static const cardTitle = TextStyle(fontSize: 20, height: 1.25, fontWeight: FontWeight.w800, color: WmColors.text);
-  static const body = TextStyle(fontSize: 17, height: 1.35, color: WmColors.text);
-  static const small = TextStyle(fontSize: 15, height: 1.3, color: WmColors.textSoft);
+  static const pageTitle = TextStyle(fontSize: 30, height: 1.15, letterSpacing: 0, fontWeight: FontWeight.w800, color: WmColors.text);
+  static const sectionTitle = TextStyle(fontSize: 21, height: 1.2, letterSpacing: 0, fontWeight: FontWeight.w800, color: WmColors.text);
+  static const cardTitle = TextStyle(fontSize: 20, height: 1.25, letterSpacing: 0, fontWeight: FontWeight.w800, color: WmColors.text);
+  static const body = TextStyle(fontSize: 17, height: 1.35, letterSpacing: 0, color: WmColors.text);
+  static const small = TextStyle(fontSize: 15, height: 1.3, letterSpacing: 0, color: WmColors.textSoft);
 
   static const cardRadius = BorderRadius.all(Radius.circular(20));
 }

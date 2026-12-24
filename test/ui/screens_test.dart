@@ -29,17 +29,52 @@ import '../workplan/workplan_fakes.dart';
 Widget wrap(Widget w) => MaterialApp(theme: workMateTheme(), home: w);
 
 void main() {
-  testWidgets('login shows the failure in English and Tagalog', (tester) async {
-    await tester.pumpWidget(wrap(LoginScreen(
-      initialNotice: null,
-      onSignIn: (_, _) async => LoginFailure.wrongCredentials,
-    )));
+  BorderSide passwordBorder(WidgetTester tester) =>
+      tester.widget<TextField>(find.byKey(const Key('password'))).decoration!.enabledBorder!.borderSide;
+
+  Future<void> logInWith(WidgetTester tester, LoginFailure? answer) async {
+    await tester.pumpWidget(wrap(LoginScreen(initialNotice: null, onSignIn: (_, _) async => answer)));
     await tester.enterText(find.byKey(const Key('email')), 'a@b.c');
     await tester.enterText(find.byKey(const Key('password')), 'x');
-    await tester.tap(find.text('SIGN IN'));
+    await tester.ensureVisible(find.byKey(const Key('log-in')));
+    await tester.tap(find.byKey(const Key('log-in')));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('log in asks for the email from the office, and has no sign up yet (Design 1)', (tester) async {
+    await tester.pumpWidget(wrap(LoginScreen(onSignIn: (_, _) async => null)));
+    expect(find.text('Log in'), findsNWidgets(2), reason: 'the title and the button');
+    expect(find.text('Email from the office'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('No account? Forgot your password? Call the office.'), findsOneWidget);
+    expect(find.textContaining('Sign up'), findsNothing);
+    expect(passwordBorder(tester).color, isNot(WmColors.danger));
+  });
+
+  testWidgets('a wrong password: both languages, how to check it, and a red password box', (tester) async {
+    await logInWith(tester, LoginFailure.wrongCredentials);
     expect(find.text('That email and password do not match.'), findsOneWidget);
     expect(find.text('Hindi tugma ang email at password.'), findsOneWidget);
+    expect(find.text('Tap Show to see what you typed.'), findsOneWidget);
+    expect(passwordBorder(tester).color, WmColors.danger);
+  });
+
+  testWidgets('no signal at log in: the password is not blamed', (tester) async {
+    await logInWith(tester, LoginFailure.noConnection);
+    expect(find.text('No signal right now. Try again in a moment.'), findsOneWidget);
+    expect(find.text('Walang signal ngayon. Subukan ulit mamaya.'), findsOneWidget);
+    expect(find.text('Tap Show to see what you typed.'), findsNothing);
+    expect(passwordBorder(tester).color, isNot(WmColors.danger));
+  });
+
+  testWidgets('Show and Hide the password', (tester) async {
+    await tester.pumpWidget(wrap(LoginScreen(onSignIn: (_, _) async => null)));
+    bool hidden() => tester.widget<TextField>(find.byKey(const Key('password'))).obscureText;
+    expect(hidden(), true);
+    await tester.tap(find.text('Show'));
+    await tester.pump();
+    expect(hidden(), false);
+    expect(find.text('Hide'), findsOneWidget);
   });
 
   testWidgets('terms cannot be accepted until the box is ticked', (tester) async {
