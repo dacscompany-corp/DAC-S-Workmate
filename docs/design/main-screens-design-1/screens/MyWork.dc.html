@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Work</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+input::placeholder{color:#6B6F66}
+a{color:#1A5C3A}a:hover{color:#12482D}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #C9A86A;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 930px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F7F4; color: #1B1B19; font-family: 'Barlow', 'Segoe UI', system-ui, sans-serif">
+<main style="flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 30px 20px 26px">
+<header style="display: flex; flex-direction: column; gap: 3px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.15">My Work</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.35; color: #565A52">Your tasks from the office</p>
+</header>
+<div role="group" aria-label="Show tasks" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<button aria-pressed="{{ today.on }}" onClick="{{ today.pick }}" style="height: 70px; padding: 0; border-radius: 18px; border: 2px solid {{ today.line }}; background: {{ today.bg }}; color: {{ today.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer"><span style="font-size: 23px; font-weight: 800; line-height: 1">2</span><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Today</span></button>
+<button aria-pressed="{{ later.on }}" onClick="{{ later.pick }}" style="height: 70px; padding: 0; border-radius: 18px; border: 2px solid {{ later.line }}; background: {{ later.bg }}; color: {{ later.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer"><span style="font-size: 23px; font-weight: 800; line-height: 1">1</span><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Later</span></button>
+<button aria-pressed="{{ waiting.on }}" onClick="{{ waiting.pick }}" style="height: 70px; padding: 0; border-radius: 18px; border: 2px solid {{ waiting.line }}; background: {{ waiting.bg }}; color: {{ waiting.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer"><span style="font-size: 23px; font-weight: 800; line-height: 1">2</span><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Waiting</span></button>
+<button aria-pressed="{{ done.on }}" onClick="{{ done.pick }}" style="height: 70px; padding: 0; border-radius: 18px; border: 2px solid {{ done.line }}; background: {{ done.bg }}; color: {{ done.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer"><span style="font-size: 23px; font-weight: 800; line-height: 1">1</span><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Done</span></button>
+</div>
+<sc-if value="{{ today.on }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<article style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25">Fix the bedroom door</h2><span style="padding: 5px 12px; border-radius: 999px; background: #FDECEA; color: #B0362A; font-size: 15px; font-weight: 700; line-height: 1.2; white-space: nowrap; flex-shrink: 0">New</span></div>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.6"></circle></svg>Santos House, 2nd floor</p>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>Thu 15 Oct to Sat 17 Oct</p>
+</div>
+
+<button style="width: 100%; box-sizing: border-box; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; cursor: pointer; font-weight: 800; height: 58px; background: #1A5C3A; color: #FFFFFF; font-size: 19px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z"></path><path d="M20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"></path></svg>Read the task</button>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25">Install the kitchen cabinet doors</h2></div>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.6"></circle></svg>Santos House, kitchen</p>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>Until Fri 16 Oct</p>
+</div>
+<div role="img" aria-label="Step 2 of 4" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Read</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Started</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Finished</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Approved</span></span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid #E6F0E9; background: #E6F0E9; color: #1A5C3A; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13.5" r="3.5"></circle></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Progress</span></button>
+<button style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid #FDECEA; background: #FDECEA; color: #B0362A; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 4 2.8 20h18.4z"></path><path d="M12 10v4.5M12 17.2h.01"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Problem</span></button>
+<button style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid #1A5C3A; background: #1A5C3A; color: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Finished</span></button>
+</div>
+</article>
+</div>
+</sc-if>
+<sc-if value="{{ later.on }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<article style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25">Build the stair railing</h2></div>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.6"></circle></svg>Santos House, stairs</p>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>Starts Mon 19 Oct</p>
+</div>
+<div role="img" aria-label="Step 1 of 4" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Read</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Started</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Finished</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Approved</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #E6F0E9; color: #12482D"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg><p style="margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; text-wrap: balance">Nothing to do yet</p></div>
+</article>
+</div>
+</sc-if>
+<sc-if value="{{ waiting.on }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<article style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25">Put up the ceiling frame</h2></div>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.6"></circle></svg>Santos House, living room</p>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>From Tue 13 Oct</p>
+</div>
+<div role="img" aria-label="Step 2 of 4" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Read</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Started</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Finished</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Approved</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #F5EDDC; color: #6B4F22"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><p style="margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; text-wrap: balance">Waiting for materials. The office is on it.</p></div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25">Varnish the main door</h2></div>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.6"></circle></svg>Santos House, entrance</p>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>Until Wed 14 Oct</p>
+</div>
+<div role="img" aria-label="Step 3 of 4" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Read</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Started</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Finished</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #E9ECE5"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 500; color: #565A52">Approved</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #F5EDDC; color: #6B4F22"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><p style="margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; text-wrap: balance">You finished. The office checks it next.</p></div>
+</article>
+</div>
+</sc-if>
+<sc-if value="{{ done.on }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<article style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px"><h2 style="margin: 0; font-size: 20px; font-weight: 800; line-height: 1.25">Cut plywood for the closets</h2></div>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"></path><circle cx="12" cy="10" r="2.6"></circle></svg>Santos House, 2nd floor</p>
+<p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.3; color: #565A52"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg>Fri 9 Oct</p>
+</div>
+<div role="img" aria-label="Step 4 of 4" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Read</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Started</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Finished</span></span>
+<span style="display: flex; flex-direction: column; gap: 6px"><span style="height: 8px; border-radius: 4px; background: #1A5C3A"></span><span style="font-size: 15px; line-height: 1.1; font-weight: 700; color: #1A5C3A">Approved</span></span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #E6F0E9; color: #12482D"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg><p style="margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3; text-wrap: balance">Approved by the office</p></div>
+</article>
+</div>
+</sc-if>
+<button style="background: #FFFFFF; border: 1px solid #E1E4DC; border-radius: 22px; width: 100%; box-sizing: border-box; padding: 12px 14px; color: #1B1B19; display: flex; align-items: center; gap: 12px; text-align: left; cursor: pointer"><span style="width: 44px; height: 44px; border-radius: 14px; background: #E6F0E9; color: #1A5C3A; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M4 5h16v11H9l-5 4z"></path><path d="M8 9.5h8M8 12.5h5"></path></svg></span><span style="flex: 1; font-size: 17px; font-weight: 700">Meeting notes</span><span style="font-size: 16px; color: #565A52">2 notes</span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="m9 18 6-6-6-6"></path></svg></button>
+</main>
+<nav aria-label="Main" style="flex-shrink: 0; margin-top: auto; height: 82px; background: #FFFFFF; border-top: 1px solid #E1E4DC; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+<a href="HomeWorking.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; background: transparent; color: #565A52; text-decoration: none; cursor: pointer"><span style="position: relative; width: 58px; height: 32px; border-radius: 16px; background: transparent; color: #565A52; display: flex; align-items: center; justify-content: center"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M3 11 12 3l9 8"></path><path d="M5 10v10h14V10"></path><path d="M10 20v-6h4v6"></path></svg></span><span style="font-size: 14px; font-weight: 600; line-height: 1.1">Home</span></a>
+<a href="MyWork.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; background: transparent; color: #1A5C3A; text-decoration: none; cursor: pointer"><span style="position: relative; width: 58px; height: 32px; border-radius: 16px; background: #1A5C3A; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="5" y="4" width="14" height="17" rx="2"></rect><path d="M9 4V3h6v1"></path><path d="m8.5 13 2.5 2.5 4.5-5"></path></svg><span style="position: absolute; top: -5px; right: 6px; min-width: 21px; height: 21px; box-sizing: border-box; padding: 0 4px; border-radius: 11px; border: 2px solid #FFFFFF; background: #B0362A; color: #FFFFFF; font-size: 12px; font-weight: 800; line-height: 1; display: flex; align-items: center; justify-content: center">1</span></span><span style="font-size: 14px; font-weight: 800; line-height: 1.1">My Work</span></a>
+<button style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; background: transparent; color: #565A52; text-decoration: none; cursor: pointer"><span style="position: relative; width: 58px; height: 32px; border-radius: 16px; background: transparent; color: #565A52; display: flex; align-items: center; justify-content: center"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M21 8 12 3 3 8v8l9 5 9-5z"></path><path d="m3 8 9 5 9-5"></path><path d="M12 13v8"></path></svg></span><span style="font-size: 14px; font-weight: 600; line-height: 1.1">Requests</span></button>
+<a href="History.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; background: transparent; color: #565A52; text-decoration: none; cursor: pointer"><span style="position: relative; width: 58px; height: 32px; border-radius: 16px; background: transparent; color: #565A52; display: flex; align-items: center; justify-content: center"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg></span><span style="font-size: 14px; font-weight: 600; line-height: 1.1">History</span></a>
+<a href="Profile.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0; border: 0; background: transparent; color: #565A52; text-decoration: none; cursor: pointer"><span style="position: relative; width: 58px; height: 32px; border-radius: 16px; background: transparent; color: #565A52; display: flex; align-items: center; justify-content: center"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg></span><span style="font-size: 14px; font-weight: 600; line-height: 1.1">Profile</span></a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":930}}'>
+class Component extends DCLogic {
+state = { tab: 'today' };
+renderVals() {
+const out = {};
+for (const k of ['today', 'later', 'waiting', 'done']) {
+const on = this.state.tab === k;
+out[k] = { on, bg: on ? '#1A5C3A' : '#FFFFFF', fg: on ? '#FFFFFF' : '#1B1B19', line: on ? '#1A5C3A' : '#E1E4DC', pick: () => this.setState({ tab: k }) };
+}
+return out;
+}
+}
+</script>
+</body>
+</html>

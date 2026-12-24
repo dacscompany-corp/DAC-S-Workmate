@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign up</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+button,input{font-family:inherit}
+input::placeholder{color:#6B6F66}
+a{color:#1A5C3A}a:hover{color:#12482D}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #C9A86A;outline-offset:2px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: #F6F7F4; color: #1B1B19; font-family: 'Barlow', 'Segoe UI', system-ui, sans-serif">
+<div style="padding: 24px 12px 0; flex-shrink: 0"><a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px 0 8px; border-radius: 24px; color: #1B1B19; font-size: 17px; font-weight: 700; text-decoration: none"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M19 12H5M12 19l-7-7 7-7"></path></svg>Log in</a></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 6px 20px 24px">
+<header style="display: flex; flex-direction: column; gap: 3px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.15">Sign up</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.35; color: #565A52">The office will make your account for you.</p>
+</header>
+<div style="display: flex; flex-direction: column; gap: 7px">
+<label for="name" style="font-size: 17px; font-weight: 700; line-height: 1.25">Your full name</label>
+<input id="name" type="text" placeholder="Juan dela Cruz" style="width: 100%; height: 60px; box-sizing: border-box; padding: 0 16px; border-radius: 16px; border: 2px solid #B9BEB2; background: #FFFFFF; color: #1B1B19; font-size: 19px; font-weight: 600">
+</div>
+<div style="display: flex; flex-direction: column; gap: 7px">
+<label for="mobile" style="font-size: 17px; font-weight: 700; line-height: 1.25">Your mobile number</label>
+<input id="mobile" type="tel" placeholder="09XX XXX XXXX" style="width: 100%; height: 60px; box-sizing: border-box; padding: 0 16px; border-radius: 16px; border: 2px solid #B9BEB2; background: #FFFFFF; color: #1B1B19; font-size: 19px; font-weight: 600">
+<p style="margin: 0; font-size: 16px; line-height: 1.3; color: #565A52">The office will text you on this number.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 9px">
+<p id="trade" style="margin: 0; font-size: 17px; font-weight: 700; line-height: 1.25">Your work</p>
+<div role="group" aria-labelledby="trade" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button aria-pressed="{{ t0.on }}" onClick="{{ t0.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t0.line }}; background: {{ t0.bg }}; color: {{ t0.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M3 17 15 5l5 5-3 1-1 3-3 1-1 3-3 1-1 1z"></path><path d="M16.500 8.500h.01"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Carpenter</span></button>
+<button aria-pressed="{{ t1.on }}" onClick="{{ t1.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t1.line }}; background: {{ t1.bg }}; color: {{ t1.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Electrician</span></button>
+<button aria-pressed="{{ t2.on }}" onClick="{{ t2.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t2.line }}; background: {{ t2.bg }}; color: {{ t2.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3" y="4" width="14" height="6" rx="1.500"></rect><path d="M17 7h3v5h-8v3"></path><rect x="10.500" y="15" width="3" height="6" rx="1"></rect></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Painter</span></button>
+<button aria-pressed="{{ t3.on }}" onClick="{{ t3.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t3.line }}; background: {{ t3.bg }}; color: {{ t3.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="3" y="5" width="18" height="14" rx="1"></rect><path d="M3 9.700h18M3 14.300h18M9 5v4.700M15 9.700v4.600M9 14.300V19"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Mason</span></button>
+<button aria-pressed="{{ t4.on }}" onClick="{{ t4.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t4.line }}; background: {{ t4.bg }}; color: {{ t4.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><rect x="4" y="4" width="16" height="16" rx="1.500"></rect><path d="M12 4v16M4 12h16"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Tiler</span></button>
+<button aria-pressed="{{ t5.on }}" onClick="{{ t5.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t5.line }}; background: {{ t5.bg }}; color: {{ t5.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M3 5h18v5H3z"></path><path d="M9 5v5M15 5v5M12 10v4M8 14h8l1.500 4h-11z"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Ceiling</span></button>
+<button aria-pressed="{{ t6.on }}" onClick="{{ t6.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t6.line }}; background: {{ t6.bg }}; color: {{ t6.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M3 7h9a5 5 0 0 1 5 5v9"></path><path d="M3 13h6a1 1 0 0 1 1 1v7"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Plumber</span></button>
+<button aria-pressed="{{ t7.on }}" onClick="{{ t7.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t7.line }}; background: {{ t7.bg }}; color: {{ t7.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M4 17h16"></path><path d="M6 17v-3a6 6 0 0 1 12 0v3"></path><path d="M10 8.500V13M14 8.500V13"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Helper</span></button>
+<button aria-pressed="{{ t8.on }}" onClick="{{ t8.pick }}" style="height: 78px; padding: 0; border-radius: 18px; border: 2px solid {{ t8.line }}; background: {{ t8.bg }}; color: {{ t8.fg }}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0"><path d="M6 12h.01M12 12h.01M18 12h.01"></path></svg><span style="font-size: 16px; font-weight: 700; line-height: 1.1">Other</span></button>
+</div>
+</div>
+<a href="SignUpSent.dc.html" style="width: 100%; box-sizing: border-box; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; cursor: pointer; font-weight: 800; height: 62px; margin-top: auto; background: #1A5C3A; color: #FFFFFF; font-size: 20px">Send to the office</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { trade: 0 };
+renderVals() {
+const out = {};
+for (let i = 0; i < 9; i++) {
+const on = this.state.trade === i;
+out['t' + i] = { on, bg: on ? '#1A5C3A' : '#FFFFFF', fg: on ? '#FFFFFF' : '#1B1B19', line: on ? '#1A5C3A' : '#E1E4DC', pick: () => this.setState({ trade: i }) };
+}
+return out;
+}
+}
+</script>
+</body>
+</html>
