@@ -152,7 +152,7 @@ class WmChoiceChip extends StatelessWidget {
       );
 }
 
-/// A switch of a few equal choices: a grey track, the chosen one white
+/// A switch of a few equal choices: a grey track, the chosen one green
 /// (History's Week / Month, the Tools sheet's Mine / Team / My records).
 /// Each segment is (value, label, key); its key sits on the tappable segment.
 class WmSegmented<T> extends StatelessWidget {
@@ -181,13 +181,13 @@ class WmSegmented<T> extends StatelessWidget {
       button: true,
       selected: chosen,
       child: Material(
-        color: chosen ? Colors.white : Colors.transparent,
+        color: chosen ? WmColors.green : Colors.transparent,
         shape: const StadiumBorder(),
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: () => onChanged(value),
           child: SizedBox(
-            height: 38,
+            height: 44,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               // A long label ("To receive (12)") shrinks to fit: a count is never cut off.
@@ -196,9 +196,9 @@ class WmSegmented<T> extends StatelessWidget {
                 child: Text(label,
                     maxLines: 1,
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: chosen ? FontWeight.w800 : FontWeight.w600,
-                      color: chosen ? WmColors.text : WmColors.textMuted,
+                      color: chosen ? Colors.white : WmColors.textSoft,
                     )),
               ),
             ),

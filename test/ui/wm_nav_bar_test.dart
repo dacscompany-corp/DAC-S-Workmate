@@ -25,11 +25,14 @@ void main() {
     expect([d.color, ring.color, ring.width], [WmColors.danger, Colors.white, 2.0]);
   });
 
-  test('the bar theme: white, a light-green pill, green selected labels, grey others', () {
+  test('the bar theme: white, 72 high, a green pill with a white icon, green selected labels, grey others (Design 1)', () {
     final t = workMateTheme().navigationBarTheme;
-    expect([t.backgroundColor, t.indicatorColor], [Colors.white, WmColors.greenBorder]);
-    expect(t.labelTextStyle!.resolve({WidgetState.selected})!.color, WmColors.green);
-    expect(t.labelTextStyle!.resolve(<WidgetState>{})!.color, WmColors.textMuted);
+    expect([t.backgroundColor, t.indicatorColor, t.height], [Colors.white, WmColors.green, 72.0]);
+    expect(t.iconTheme!.resolve({WidgetState.selected})!.color, Colors.white);
+    expect(t.iconTheme!.resolve(<WidgetState>{})!.color, WmColors.textSoft);
+    final on = t.labelTextStyle!.resolve({WidgetState.selected})!;
+    expect([on.color, on.fontSize], [WmColors.green, 13.0]);
+    expect(t.labelTextStyle!.resolve(<WidgetState>{})!.color, WmColors.textSoft);
   });
 
   testWidgets('the bar has a line on top and reports the tab tapped', (tester) async {

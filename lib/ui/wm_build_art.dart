@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// The drawings of the loading and update screens (WorkMate Logo Redesign,
 /// "The house builds as the app loads"): the WorkMate house mark, the DAC'S
 /// company logo, the worker with the hammer, the crane and the tick bars.
@@ -104,6 +106,52 @@ class HouseMarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(HouseMarkPainter old) =>
       old.progress != progress || old.ink != ink || old.door != door || old.ghost != ghost;
+}
+
+/// The house in five parts, in the order they are built: left wall, right
+/// wall, left roof, right roof, door.
+final List<Path> _houseParts = [
+  Path()
+    ..moveTo(14, 60)
+    ..lineTo(14, 86)
+    ..lineTo(38, 86),
+  Path()
+    ..moveTo(62, 86)
+    ..lineTo(86, 86)
+    ..lineTo(86, 60),
+  Path()
+    ..moveTo(14, 42)
+    ..lineTo(14, 36)
+    ..lineTo(50, 12),
+  Path()
+    ..moveTo(50, 12)
+    ..lineTo(86, 36)
+    ..lineTo(86, 42),
+  _houseDoor,
+];
+
+/// The house mark as the weekly reward: [lit] of its five parts are built, one
+/// for each day on time; the others are a faint outline.
+class HousePartsPainter extends CustomPainter {
+  const HousePartsPainter({required this.lit, this.ink = WmColors.green, this.ghost = WmColors.border});
+  final int lit;
+  final Color ink;
+  final Color ghost;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 100, size.height / 100);
+    // The outline first, so a built part always lies on top of it.
+    for (final part in _houseParts.skip(lit)) {
+      canvas.drawPath(part, _stroke(ghost, 7.6));
+    }
+    for (final part in _houseParts.take(lit)) {
+      canvas.drawPath(part, _stroke(ink, 7.6));
+    }
+  }
+
+  @override
+  bool shouldRepaint(HousePartsPainter old) => old.lit != lit || old.ink != ink || old.ghost != ghost;
 }
 
 // ---- The DAC'S company logo (286 x 164, drawn from y = 8) ----

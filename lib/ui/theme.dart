@@ -17,6 +17,10 @@ class WmColors {
   static const text = Color(0xFF1B1B19);
   static const textSecondary = Color(0xFF3A3A37);
   static const textMuted = Color(0xFF7A7A75);
+
+  /// Quiet text on the main screens (Design 1): darker than [textMuted], so it
+  /// can be read outdoors.
+  static const textSoft = Color(0xFF565A52);
   static const textMeta = Color(0xFF8A8A86);
   static const inert = Color(0xFFEDEDE8);
 
@@ -56,20 +60,21 @@ ThemeData workMateTheme() => ThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        height: 68,
-        indicatorColor: WmColors.greenBorder,
+        height: 72,
+        indicatorColor: WmColors.green,
         indicatorShape: const StadiumBorder(),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final on = states.contains(WidgetState.selected);
           return TextStyle(
             fontFamily: 'Barlow',
-            fontSize: 12,
+            fontSize: 13,
+            letterSpacing: 0,
             fontWeight: on ? FontWeight.w800 : FontWeight.w600,
-            color: on ? WmColors.green : WmColors.textMuted,
+            color: on ? WmColors.green : WmColors.textSoft,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith(
-          (states) => IconThemeData(size: 24, color: states.contains(WidgetState.selected) ? WmColors.green : WmColors.textMuted),
+          (states) => IconThemeData(size: 24, color: states.contains(WidgetState.selected) ? Colors.white : WmColors.textSoft),
         ),
       ),
       snackBarTheme: SnackBarThemeData(

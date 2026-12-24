@@ -704,7 +704,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               _Tab.home => NavigationDestination(icon: Icon(_tab == t ? Icons.home : Icons.home_outlined), label: 'Home'),
               _Tab.work => NavigationDestination(icon: _WorkIcon(controller: work!, selected: _tab == t), label: 'My Work'),
               _Tab.requests => NavigationDestination(icon: _RequestsIcon(controller: requests!, selected: _tab == t), label: 'Requests'),
-              _Tab.history => const NavigationDestination(icon: Icon(Icons.history), label: 'History'),
+              _Tab.history => NavigationDestination(icon: Icon(_tab == t ? Icons.calendar_month : Icons.calendar_month_outlined), label: 'History'),
               _Tab.profile => NavigationDestination(icon: Icon(_tab == t ? Icons.person : Icons.person_outline), label: 'Profile'),
             },
         ],

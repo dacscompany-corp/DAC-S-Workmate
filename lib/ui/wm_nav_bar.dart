@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
@@ -15,8 +17,27 @@ class WmNavBar extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
         key: const Key('wm-nav-bar'),
         decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: WmColors.border))),
-        child: NavigationBar(selectedIndex: selectedIndex, onDestinationSelected: onDestinationSelected, destinations: destinations),
+        // Big letters grow only as far as every name still fits its tab on one
+        // line: a second line would be cut off at the bottom of the screen.
+        child: LayoutBuilder(
+          builder: (context, box) => MediaQuery.withClampedTextScaling(
+            maxScaleFactor: _roomFor(context, box.maxWidth / destinations.length),
+            child: NavigationBar(selectedIndex: selectedIndex, onDestinationSelected: onDestinationSelected, destinations: destinations),
+          ),
+        ),
       );
+
+  /// How much the names may grow in a tab [width] wide, never under 1.
+  double _roomFor(BuildContext context, double width) {
+    final style = Theme.of(context).navigationBarTheme.labelTextStyle?.resolve({WidgetState.selected});
+    var widest = 0.0;
+    for (final d in destinations.whereType<NavigationDestination>()) {
+      final p = TextPainter(text: TextSpan(text: d.label, style: style), textDirection: TextDirection.ltr)..layout();
+      widest = math.max(widest, p.width);
+      p.dispose();
+    }
+    return widest == 0 ? 1 : math.max(1, (width - 4) / widest);
+  }
 }
 
 /// A red count bubble with a white ring at the icon's top right; nothing at 0.
